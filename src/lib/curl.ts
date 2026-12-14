@@ -12,6 +12,7 @@ const FILTERED_HEADERS = new Set([
   'proxy-connection',
   'proxy-authenticate',
   'proxy-authorization',
+  'forwarded',
   'x-real-ip',
   'cf-connecting-ip',
   'accept-encoding',
@@ -34,22 +35,19 @@ export function escapeShellSingleQuotes(value: string): string {
 }
 
 export function buildCurlCommand(req: CapturedRequest): string {
-  const parts: string[] = ['curl'];
+  const firstLine =
+    req.method === 'HEAD'
+      ? `curl -I ${escapeShellSingleQuotes(req.url)}`
+      : `curl -X ${req.method} ${escapeShellSingleQuotes(req.url)}`;
 
-  if (req.method === 'HEAD') {
-    parts.push('-I');
-  } else {
-    parts.push('-X', req.method);
-  }
-
-  parts.push(escapeShellSingleQuotes(req.url));
+  const lines: string[] = [firstLine];
 
   for (const [name, value] of req.headers) {
     if (shouldFilterCurlHeader(name)) continue;
     if (req.bodyType === 'multipart' && name.toLowerCase() === 'content-type') {
       continue;
     }
-    parts.push('-H', escapeShellSingleQuotes(`${name}: ${value}`));
+    lines.push(`-H ${escapeShellSingleQuotes(`${name}: ${value}`)}`);
   }
 
   if (req.body !== null && req.bodyType !== 'empty') {
@@ -57,31 +55,30 @@ export function buildCurlCommand(req: CapturedRequest): string {
       try {
         const parsed = JSON.parse(req.body) as MultipartBodyPayload;
         for (const field of parsed.fields ?? []) {
-          parts.push(
-            '-F',
-            escapeShellSingleQuotes(`${field.name}=${field.value}`)
+          lines.push(
+            `-F ${escapeShellSingleQuotes(`${field.name}=${field.value}`)}`
           );
         }
         for (const file of parsed.files ?? []) {
-          parts.push(
-            '-F',
-            escapeShellSingleQuotes(
+          lines.push(
+            `-F ${escapeShellSingleQuotes(
               `${file.name}=@${file.filename};type=${file.type}`
-            )
+            )}`
           );
         }
       } catch {
-        parts.push('--data-raw', escapeShellSingleQuotes(req.body));
+        lines.push(`--data-raw ${escapeShellSingleQuotes(req.body)}`);
       }
     } else if (req.bodyType === 'binary') {
-      parts.push(
-        '--data-binary',
-        escapeShellSingleQuotes(`<binary payload: ${req.sizeBytes} bytes>`)
+      lines.push(
+        `--data-binary ${escapeShellSingleQuotes(
+          `<binary payload: ${req.sizeBytes} bytes>`
+        )}`
       );
     } else {
-      parts.push('--data-raw', escapeShellSingleQuotes(req.body));
+      lines.push(`--data-raw ${escapeShellSingleQuotes(req.body)}`);
     }
   }
 
-  return parts.join(' \\\n  ');
+  return lines.join(' \\\n  ');
 }

@@ -18,6 +18,7 @@ function makeRequest(overrides: Partial<CapturedRequest> = {}): CapturedRequest 
       ['host', 'example.com'],
       ['content-length', '15'],
       ['connection', 'keep-alive'],
+      ['forwarded', 'for=1.2.3.4;host=example.com;proto=https'],
       ['x-forwarded-for', '1.2.3.4'],
       ['x-vercel-id', 'iad1::123'],
       ['x-real-ip', '1.2.3.4'],
@@ -61,11 +62,23 @@ describe('buildCurlCommand', () => {
     expect(cmd).not.toContain('host:');
     expect(cmd).not.toContain('content-length:');
     expect(cmd).not.toContain('connection:');
+    expect(cmd).not.toContain('forwarded:');
     expect(cmd).not.toContain('x-forwarded-for:');
     expect(cmd).not.toContain('x-vercel-id:');
     expect(cmd).not.toContain('x-real-ip:');
     expect(cmd).not.toContain('cf-connecting-ip:');
     expect(cmd).not.toContain('accept-encoding:');
+
+    // Keep each flag paired with its argument on the same line (Insomnia/Postman compatibility)
+    const lines = cmd.split('\n');
+    expect(lines[0]).toBe(
+      "curl -X POST 'https://example.com/hook/11111111-1111-4111-8111-111111111111/webhooks/test?tag=a&tag=b' \\"
+    );
+    expect(lines[1]).toBe("  -H 'content-type: application/json' \\");
+    expect(lines[2]).toBe(
+      `  -H 'x-custom-signature: sha256='\\''abc'\\''' \\`
+    );
+    expect(lines[3]).toBe(`  --data-raw '{"msg":"it'\\''s ok"}'`);
   });
 
   it('uses -I for HEAD requests without body', () => {
