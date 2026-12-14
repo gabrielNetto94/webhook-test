@@ -5,6 +5,7 @@ import {
   parseCapturedBody,
   PayloadTooLargeError,
   readRequestBodyWithLimit,
+  sanitizeCapturedHeaders,
 } from '@/lib/payload';
 import { isValidUuidV4, MAX_PAYLOAD_BYTES } from '@/lib/validation';
 
@@ -65,7 +66,7 @@ async function handleHook(
     const urlObj = new URL(request.url);
     const subpath = slug.length > 1 ? `/${slug.slice(1).join('/')}` : '/';
     const queryParams = Array.from(urlObj.searchParams.entries());
-    const headers = Array.from(request.headers.entries());
+    const headers = sanitizeCapturedHeaders(request.headers);
     const contentType = request.headers.get('content-type');
     const ip = extractClientIp(request.headers);
     const userAgent = request.headers.get('user-agent');

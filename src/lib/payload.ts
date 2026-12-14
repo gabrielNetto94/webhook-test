@@ -222,3 +222,55 @@ export function extractClientIp(headers: Headers): string | null {
   if (cfIp) return cfIp;
   return null;
 }
+
+const SENSITIVE_PLATFORM_HEADERS = new Set([
+  'x-vercel-oidc-token',
+  'x-vercel-sc-headers',
+  'x-vercel-sc-host',
+  'x-vercel-sc-protocol',
+  'x-vercel-sc-basepath',
+  'x-vercel-proxy-signature',
+  'x-vercel-proxy-signature-ts',
+  'x-vercel-enable-rewrite-caching',
+  'x-matched-path',
+  'x-invocation-id',
+]);
+
+function sanitizeForwardedHeader(value: string): string {
+  return value
+    .split(',')
+    .map((entry) =>
+      entry
+        .split(';')
+        .map((part) => part.trim())
+        .filter((part) => {
+          const lower = part.toLowerCase();
+          return !lower.startsWith('sig=') && !lower.startsWith('exp=');
+        })
+        .join(';')
+    )
+    .filter(Boolean)
+    .join(', ');
+}
+
+export function sanitizeCapturedHeaders(headers: Headers): [string, string][] {
+  const result: [string, string][] = [];
+  for (const [key, value] of headers.entries()) {
+    const lower = key.toLowerCase();
+    if (
+      SENSITIVE_PLATFORM_HEADERS.has(lower) ||
+      lower.startsWith('x-vercel-internal-')
+    ) {
+      continue;
+    }
+    if (lower === 'forwarded') {
+      const cleaned = sanitizeForwardedHeader(value);
+      if (cleaned) {
+        result.push([key, cleaned]);
+      }
+      continue;
+    }
+    result.push([key, value]);
+  }
+  return result;
+}

@@ -340,4 +340,41 @@ describe('Webhook capture route (/hook/[...slug])', () => {
     expect(stored[0].subpath).toBe('/exact');
     expect(stored[0].sizeBytes).toBe(MAX_PAYLOAD_BYTES);
   });
+
+  it('strips internal Vercel platform tokens from captured headers while keeping client headers', async () => {
+    const binId = await createTestBinId();
+
+    const res = await hookPost(
+      new Request(`http://localhost/hook/${binId}/secure`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-custom-signature': 'sha256=client-secret',
+          'x-vercel-oidc-token': 'eyJ.secret.oidc',
+          'x-vercel-sc-headers': '{"Authorization":"Bearer internal-jwt"}',
+          'x-vercel-proxy-signature': 'Bearer proxy-sig',
+          'x-vercel-proxy-signature-ts': '123456',
+          'x-vercel-internal-foo': 'bar',
+          forwarded:
+            'for=1.2.3.4;host=example.vercel.app;proto=https;sig=Bearer secret-sig;exp=999999',
+        },
+        body: JSON.stringify({ ok: true }),
+      }),
+      { params: Promise.resolve({ slug: [binId, 'secure'] }) }
+    );
+    expect(res.status).toBe(200);
+
+    const stored = await listRequests(binId);
+    expect(stored).toHaveLength(1);
+    const headerMap = new Map(stored[0].headers);
+    expect(headerMap.get('x-custom-signature')).toBe('sha256=client-secret');
+    expect(headerMap.has('x-vercel-oidc-token')).toBe(false);
+    expect(headerMap.has('x-vercel-sc-headers')).toBe(false);
+    expect(headerMap.has('x-vercel-proxy-signature')).toBe(false);
+    expect(headerMap.has('x-vercel-proxy-signature-ts')).toBe(false);
+    expect(headerMap.has('x-vercel-internal-foo')).toBe(false);
+    expect(headerMap.get('forwarded')).toBe(
+      'for=1.2.3.4;host=example.vercel.app;proto=https'
+    );
+  });
 });
