@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Next.js
+.next/
+out/
+next-env.d.ts
+
+# Local SQLite database
+data/
+
+# Environment variables
+.env
+.env*.local
+
+# Vercel
+.vercel
+
+# Logs & OS
+npm-debug.log*
+pnpm-debug.log*
+.DS_Store
+*.tsbuildinfo

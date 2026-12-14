@@ -1,0 +1,87 @@
+# Webhook Inspector
+
+Aplicação web simples e em tempo real para receber, armazenar e inspecionar requisições HTTP e webhooks (estilo **webhook.site**), construída com **Next.js (App Router)**, **TypeScript**, **Tailwind CSS v4** e **@libsql/client** (SQLite local no desenvolvimento e Turso na Vercel).
+
+---
+
+## Funcionalidades
+
+- **Endpoints UUID v4 automáticos**: criação instantânea via `POST /api/bins` com histórico de endpoints recentes salvo no `localStorage`.
+- **Captura universal em `/hook/:uuid` e `/hook/:uuid/*`**: suporta `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD` e `OPTIONS`, retornando `200 OK` (`{ ok: true, id, receivedAt }`) com headers CORS permissivos (`*`).
+- **Proteção contra spam e abuso**:
+  - UUID inválido ou inexistente retorna `404` sem gravar no banco.
+  - Limite rígido de **1 MB** (`1_048_576` bytes) validado antecipadamente via `Content-Length` e também durante a leitura em stream (`chunked`), retornando `413 Payload Too Large`.
+- **Suporte completo a payloads**:
+  - JSON (com destaque de sintaxe seguro em React)
+  - Texto puro e XML (com formatação)
+  - `application/x-www-form-urlencoded` (tabela com suporte a chaves repetidas)
+  - `multipart/form-data` (campos de texto + metadados dos arquivos sem armazenar binários gigantes)
+  - Payloads binários (metadados + preview hexadecimal dos primeiros 256 bytes)
+- **Tempo real compatível com Vercel**: polling incremental (`?after=<seq>`) a cada 2 segundos, pausando automaticamente quando a aba fica em segundo plano (`visibilitychange`) e retomando ao voltar, além de toggle **Ao vivo / Pausado** e botão **Atualizar agora**.
+- **Ferramentas de inspeção**: busca textual, filtro por método HTTP, **Copiar como cURL** (escape seguro e remoção de headers internos/hop-by-hop), **Enviar teste**, exclusão individual, limpeza do histórico e alternância de tema escuro/claro.
+
+---
+
+## Pré-requisitos
+
+- **Node.js 22+**
+- **pnpm**
+
+---
+
+## Executando localmente (sem configuração externa)
+
+Quando `TURSO_DATABASE_URL` não está definida, a aplicação cria automaticamente a pasta `data/` e utiliza um banco SQLite local em `data/local.db`, inicializando as tabelas de forma idempotente.
+
+1. Instale as dependências:
+   ```bash
+   pnpm install
+   ```
+
+2. Inicie o servidor de desenvolvimento:
+   ```bash
+   pnpm dev
+   ```
+
+3. Acesse [http://localhost:3000](http://localhost:3000). A página inicial criará (ou recuperará) seu endpoint UUID v4 e redirecionará para `/view/<uuid>`.
+
+### Scripts disponíveis
+
+- `pnpm dev` — Inicia o servidor de desenvolvimento Next.js.
+- `pnpm test` — Executa a suíte de testes automatizados com Vitest (usando SQLite `:memory:`).
+- `pnpm typecheck` — Executa a checagem de tipos TypeScript (`tsc --noEmit`).
+- `pnpm build` — Gera a build de produção.
+- `pnpm start` — Sobe a build de produção localmente.
+
+---
+
+## Deploy na Vercel com Turso
+
+Como funções serverless na Vercel possuem sistema de arquivos efêmero/somente leitura, em produção (`VERCEL=1`) a aplicação exige um banco **Turso** via `@libsql/client/http` (convertendo URLs `libsql://` para `https://` automaticamente).
+
+### Passo a passo
+
+1. **Crie um banco no Turso** (via painel web ou CLI):
+   ```bash
+   # Instale a CLI do Turso, se ainda não tiver:
+   # curl -sSfL https://get.tur.so/install.sh | bash
+
+   turso auth login
+   turso db create webhook-inspector
+   ```
+
+2. **Obtenha a URL e o Token de autenticação**:
+   ```bash
+   turso db show webhook-inspector --url
+   turso db tokens create webhook-inspector
+   ```
+
+3. **Configure as variáveis de ambiente na Vercel**:
+   No painel do seu projeto na Vercel em **Settings → Environment Variables**, adicione:
+   - `TURSO_DATABASE_URL`: URL obtida no passo anterior (ex.: `libsql://webhook-inspector-usuario.turso.io` ou `https://...`)
+   - `TURSO_AUTH_TOKEN`: token JWT gerado para o banco
+
+4. **Faça o deploy**:
+   Conecte o repositório na Vercel (ou use `vercel --prod`). O schema SQLite (`bins` e `requests`) será criado automaticamente na primeira requisição.
+
+> **Nota**: Caso a aplicação seja executada na Vercel (`VERCEL=1`) sem `TURSO_DATABASE_URL` configurada, ela lançará um erro explícito orientando a configuração das variáveis do Turso.
