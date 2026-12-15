@@ -34,11 +34,13 @@ Aplicação web simples e em tempo real para receber, armazenar e inspecionar re
 Quando `TURSO_DATABASE_URL` não está definida, a aplicação cria automaticamente a pasta `data/` e utiliza um banco SQLite local em `data/local.db`, inicializando as tabelas de forma idempotente.
 
 1. Instale as dependências:
+
    ```bash
    pnpm install
    ```
 
 2. Inicie o servidor de desenvolvimento:
+
    ```bash
    pnpm dev
    ```
@@ -48,8 +50,13 @@ Quando `TURSO_DATABASE_URL` não está definida, a aplicação cria automaticame
 ### Scripts disponíveis
 
 - `pnpm dev` — Inicia o servidor de desenvolvimento Next.js.
-- `pnpm test` — Executa a suíte de testes automatizados com Vitest (usando SQLite `:memory:`).
+- `pnpm lint` — Executa o ESLint (Next.js, React Hooks, a11y e TypeScript) com tolerância zero a avisos.
+- `pnpm format` — Formata os arquivos do repositório com Prettier.
+- `pnpm format:check` — Verifica se todos os arquivos seguem a formatação do Prettier.
 - `pnpm typecheck` — Executa a checagem de tipos TypeScript (`tsc --noEmit`).
+- `pnpm test` — Executa a suíte de testes automatizados com Vitest (usando SQLite `:memory:`).
+- `pnpm check` — Executa a checagem rápida unificada (`lint`, `format:check`, `typecheck` e `test`).
+- `pnpm verify` — Executa a validação completa de release (`check` + `build`).
 - `pnpm build` — Gera a build de produção.
 - `pnpm start` — Sobe a build de produção localmente.
 
@@ -62,6 +69,7 @@ Como funções serverless na Vercel possuem sistema de arquivos efêmero/somente
 ### Passo a passo
 
 1. **Crie um banco no Turso** (via painel web ou CLI):
+
    ```bash
    # Instale a CLI do Turso, se ainda não tiver:
    # curl -sSfL https://get.tur.so/install.sh | bash
@@ -71,6 +79,7 @@ Como funções serverless na Vercel possuem sistema de arquivos efêmero/somente
    ```
 
 2. **Obtenha a URL e o Token de autenticação**:
+
    ```bash
    turso db show webhook-inspector --url
    turso db tokens create webhook-inspector

@@ -18,11 +18,7 @@ const FILTERED_HEADERS = new Set([
   'accept-encoding',
 ]);
 
-const FILTERED_HEADER_PREFIXES = [
-  'x-forwarded-',
-  'x-vercel-',
-  'x-middleware-',
-];
+const FILTERED_HEADER_PREFIXES = ['x-forwarded-', 'x-vercel-', 'x-middleware-'];
 
 export function shouldFilterCurlHeader(headerName: string): boolean {
   const lower = headerName.toLowerCase();

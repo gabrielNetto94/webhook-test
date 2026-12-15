@@ -6,10 +6,7 @@ import {
   resetDbClient,
   setDbClientForTesting,
 } from '@/lib/db';
-import type {
-  BinaryBodyPayload,
-  MultipartBodyPayload,
-} from '@/lib/types';
+import type { BinaryBodyPayload, MultipartBodyPayload } from '@/lib/types';
 import { HTTP_METHODS, MAX_PAYLOAD_BYTES } from '@/lib/validation';
 import { POST as createBinPost } from '@/app/api/bins/route';
 import {
@@ -88,7 +85,8 @@ describe('Webhook capture route (/hook/[...slug])', () => {
 
     for (const method of HTTP_METHODS) {
       const handler = methodHandlers[method];
-      const hasBody = method === 'POST' || method === 'PUT' || method === 'PATCH';
+      const hasBody =
+        method === 'POST' || method === 'PUT' || method === 'PATCH';
       const url = `http://localhost/hook/${binId}/webhooks/stripe`;
       const req = new Request(url, {
         method,
@@ -319,13 +317,16 @@ describe('Webhook capture route (/hook/[...slug])', () => {
       },
     });
 
-    const streamReq = new Request(`http://localhost/hook/${binId}/over-stream`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/octet-stream' },
-      body: stream,
-      // @ts-expect-error Node fetch RequestInit requires duplex: 'half' for ReadableStream body
-      duplex: 'half',
-    });
+    const streamReq = new Request(
+      `http://localhost/hook/${binId}/over-stream`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/octet-stream' },
+        body: stream,
+        // @ts-expect-error Node fetch RequestInit requires duplex: 'half' for ReadableStream body
+        duplex: 'half',
+      }
+    );
     expect(streamReq.headers.get('content-length')).toBeNull();
 
     const streamRes = await hookPost(streamReq, {

@@ -12,12 +12,18 @@ export async function DELETE(
   try {
     const { id, requestId } = await context.params;
     if (!isValidUuidV4(id)) {
-      return NextResponse.json({ error: 'Endpoint not found' }, { status: 404 });
+      return NextResponse.json(
+        { error: 'Endpoint not found' },
+        { status: 404 }
+      );
     }
 
     const bin = await getBin(id);
     if (!bin) {
-      return NextResponse.json({ error: 'Endpoint not found' }, { status: 404 });
+      return NextResponse.json(
+        { error: 'Endpoint not found' },
+        { status: 404 }
+      );
     }
 
     const deleted = await deleteSingleRequest(id, requestId);

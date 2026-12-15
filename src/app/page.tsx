@@ -17,9 +17,12 @@ export default function HomePage() {
       try {
         const savedId = localStorage.getItem(LAST_BIN_KEY);
         if (savedId) {
-          const checkRes = await fetch(`/api/bins/${encodeURIComponent(savedId)}`, {
-            cache: 'no-store',
-          });
+          const checkRes = await fetch(
+            `/api/bins/${encodeURIComponent(savedId)}`,
+            {
+              cache: 'no-store',
+            }
+          );
           if (checkRes.ok) {
             if (!cancelled) {
               router.replace(`/view/${savedId}`);
@@ -46,9 +49,7 @@ export default function HomePage() {
       } catch (err) {
         if (!cancelled) {
           setError(
-            err instanceof Error
-              ? err.message
-              : 'Erro ao inicializar endpoint'
+            err instanceof Error ? err.message : 'Erro ao inicializar endpoint'
           );
         }
       }

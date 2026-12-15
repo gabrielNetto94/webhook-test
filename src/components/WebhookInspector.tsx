@@ -110,7 +110,9 @@ export function WebhookInspector({ binId }: { binId: string }) {
 
   const [origin, setOrigin] = useState('');
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
-  const [binStatus, setBinStatus] = useState<'loading' | 'ready' | 'not_found' | 'error'>('loading');
+  const [binStatus, setBinStatus] = useState<
+    'loading' | 'ready' | 'not_found' | 'error'
+  >('loading');
   const [binError, setBinError] = useState<string | null>(null);
   const [recentBins, setRecentBins] = useState<RecentBinItem[]>([]);
 
@@ -313,22 +315,25 @@ export function WebhookInspector({ binId }: { binId: string }) {
   const handleSendTest = async () => {
     setSendingTest(true);
     try {
-      await fetch(`/hook/${encodeURIComponent(binId)}/webhook-test?source=ui&tag=demo`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Webhook-Test': 'true',
-        },
-        body: JSON.stringify({
-          event: 'webhook.test',
-          message: 'Requisição de teste enviada pela interface web',
-          timestamp: new Date().toISOString(),
-          metadata: {
-            environment: 'inspector-ui',
-            ok: true,
+      await fetch(
+        `/hook/${encodeURIComponent(binId)}/webhook-test?source=ui&tag=demo`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Webhook-Test': 'true',
           },
-        }),
-      });
+          body: JSON.stringify({
+            event: 'webhook.test',
+            message: 'Requisição de teste enviada pela interface web',
+            timestamp: new Date().toISOString(),
+            metadata: {
+              environment: 'inspector-ui',
+              ok: true,
+            },
+          }),
+        }
+      );
       await pollNewRequests();
     } finally {
       setSendingTest(false);
@@ -383,16 +388,14 @@ export function WebhookInspector({ binId }: { binId: string }) {
       if (req.body && req.body.toLowerCase().includes(q)) return true;
       if (
         req.headers.some(
-          ([k, v]) =>
-            k.toLowerCase().includes(q) || v.toLowerCase().includes(q)
+          ([k, v]) => k.toLowerCase().includes(q) || v.toLowerCase().includes(q)
         )
       ) {
         return true;
       }
       if (
         req.queryParams.some(
-          ([k, v]) =>
-            k.toLowerCase().includes(q) || v.toLowerCase().includes(q)
+          ([k, v]) => k.toLowerCase().includes(q) || v.toLowerCase().includes(q)
         )
       ) {
         return true;
@@ -462,8 +465,8 @@ export function WebhookInspector({ binId }: { binId: string }) {
           </div>
           <h1 className="text-lg font-semibold">Endpoint não encontrado</h1>
           <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-            O UUID <code className="font-mono text-xs">{binId}</code> é
-            inválido ou ainda não foi criado neste banco.
+            O UUID <code className="font-mono text-xs">{binId}</code> é inválido
+            ou ainda não foi criado neste banco.
           </p>
           <div className="mt-6 flex flex-col gap-3">
             <button

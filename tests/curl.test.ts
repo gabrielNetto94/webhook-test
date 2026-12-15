@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { buildCurlCommand, escapeShellSingleQuotes } from '@/lib/curl';
 import type { CapturedRequest } from '@/lib/types';
 
-function makeRequest(overrides: Partial<CapturedRequest> = {}): CapturedRequest {
+function makeRequest(
+  overrides: Partial<CapturedRequest> = {}
+): CapturedRequest {
   return {
     seq: 1,
     id: 'req-1',
@@ -75,9 +77,7 @@ describe('buildCurlCommand', () => {
       "curl -X POST 'https://example.com/hook/11111111-1111-4111-8111-111111111111/webhooks/test?tag=a&tag=b' \\"
     );
     expect(lines[1]).toBe("  -H 'content-type: application/json' \\");
-    expect(lines[2]).toBe(
-      `  -H 'x-custom-signature: sha256='\\''abc'\\''' \\`
-    );
+    expect(lines[2]).toBe(`  -H 'x-custom-signature: sha256='\\''abc'\\''' \\`);
     expect(lines[3]).toBe(`  --data-raw '{"msg":"it'\\''s ok"}'`);
   });
 
@@ -124,9 +124,7 @@ describe('buildCurlCommand', () => {
     expect(singleLine).toContain("-H 'x-api-key: secret'");
     expect(singleLine).not.toContain('content-type: multipart/form-data');
     expect(singleLine).toContain(`-F 'title=O'\\''Reilly'`);
-    expect(singleLine).toContain(
-      "-F 'doc=@invoice.pdf;type=application/pdf'"
-    );
+    expect(singleLine).toContain("-F 'doc=@invoice.pdf;type=application/pdf'");
   });
 
   it('uses --data-binary placeholder for binary payloads', () => {

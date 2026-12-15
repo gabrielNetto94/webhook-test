@@ -100,7 +100,10 @@ export async function getDb(): Promise<Client> {
   return client;
 }
 
-export async function createBin(id: string, createdAt = new Date().toISOString()): Promise<BinRecord> {
+export async function createBin(
+  id: string,
+  createdAt = new Date().toISOString()
+): Promise<BinRecord> {
   const db = await getDb();
   await db.execute({
     sql: 'INSERT INTO bins (id, created_at) VALUES (?, ?)',
@@ -123,16 +126,22 @@ export async function getBin(id: string): Promise<BinRecord | null> {
   };
 }
 
-function mapRowToCapturedRequest(row: Record<string, unknown>): CapturedRequest {
+function mapRowToCapturedRequest(
+  row: Record<string, unknown>
+): CapturedRequest {
   let queryParams: Array<[string, string]> = [];
   let headers: Array<[string, string]> = [];
   try {
-    queryParams = JSON.parse(String(row.query_params ?? '[]')) as Array<[string, string]>;
+    queryParams = JSON.parse(String(row.query_params ?? '[]')) as Array<
+      [string, string]
+    >;
   } catch {
     queryParams = [];
   }
   try {
-    headers = JSON.parse(String(row.headers ?? '[]')) as Array<[string, string]>;
+    headers = JSON.parse(String(row.headers ?? '[]')) as Array<
+      [string, string]
+    >;
   } catch {
     headers = [];
   }
@@ -146,12 +155,18 @@ function mapRowToCapturedRequest(row: Record<string, unknown>): CapturedRequest 
     url: String(row.url),
     queryParams,
     headers,
-    contentType: row.content_type === null || row.content_type === undefined ? null : String(row.content_type),
+    contentType:
+      row.content_type === null || row.content_type === undefined
+        ? null
+        : String(row.content_type),
     bodyType: String(row.body_type) as BodyType,
     body: row.body === null || row.body === undefined ? null : String(row.body),
     sizeBytes: Number(row.size_bytes),
     ip: row.ip === null || row.ip === undefined ? null : String(row.ip),
-    userAgent: row.user_agent === null || row.user_agent === undefined ? null : String(row.user_agent),
+    userAgent:
+      row.user_agent === null || row.user_agent === undefined
+        ? null
+        : String(row.user_agent),
     receivedAt: String(row.received_at),
   };
 }
@@ -212,7 +227,9 @@ export async function listRequests(
       `,
       args: [binId, options.afterSeq],
     });
-    return res.rows.map((r) => mapRowToCapturedRequest(r as Record<string, unknown>));
+    return res.rows.map((r) =>
+      mapRowToCapturedRequest(r as Record<string, unknown>)
+    );
   }
 
   const limit = Math.min(200, Math.max(1, options?.limit ?? 200));
@@ -227,7 +244,9 @@ export async function listRequests(
     `,
     args: [binId, limit],
   });
-  return res.rows.map((r) => mapRowToCapturedRequest(r as Record<string, unknown>));
+  return res.rows.map((r) =>
+    mapRowToCapturedRequest(r as Record<string, unknown>)
+  );
 }
 
 export async function deleteAllRequests(binId: string): Promise<number> {

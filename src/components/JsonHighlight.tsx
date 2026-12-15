@@ -3,12 +3,7 @@
 import React, { useMemo } from 'react';
 
 type JsonValue =
-  | string
-  | number
-  | boolean
-  | null
-  | JsonValue[]
-  | { [key: string]: JsonValue };
+  string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
 function renderJsonNode(
   value: JsonValue,
@@ -60,7 +55,9 @@ function renderJsonNode(
             {childIndent}
             {renderJsonNode(item, depth + 1, `${keyPrefix}-${idx}`)}
             {idx < value.length - 1 ? (
-              <span className="text-slate-500 dark:text-slate-400">{',\n'}</span>
+              <span className="text-slate-500 dark:text-slate-400">
+                {',\n'}
+              </span>
             ) : (
               '\n'
             )}

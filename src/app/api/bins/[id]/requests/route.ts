@@ -12,12 +12,18 @@ export async function GET(
   try {
     const { id } = await context.params;
     if (!isValidUuidV4(id)) {
-      return NextResponse.json({ error: 'Endpoint not found' }, { status: 404 });
+      return NextResponse.json(
+        { error: 'Endpoint not found' },
+        { status: 404 }
+      );
     }
 
     const bin = await getBin(id);
     if (!bin) {
-      return NextResponse.json({ error: 'Endpoint not found' }, { status: 404 });
+      return NextResponse.json(
+        { error: 'Endpoint not found' },
+        { status: 404 }
+      );
     }
 
     const url = new URL(request.url);
@@ -61,12 +67,18 @@ export async function DELETE(
   try {
     const { id } = await context.params;
     if (!isValidUuidV4(id)) {
-      return NextResponse.json({ error: 'Endpoint not found' }, { status: 404 });
+      return NextResponse.json(
+        { error: 'Endpoint not found' },
+        { status: 404 }
+      );
     }
 
     const bin = await getBin(id);
     if (!bin) {
-      return NextResponse.json({ error: 'Endpoint not found' }, { status: 404 });
+      return NextResponse.json(
+        { error: 'Endpoint not found' },
+        { status: 404 }
+      );
     }
 
     const deleted = await deleteAllRequests(id);

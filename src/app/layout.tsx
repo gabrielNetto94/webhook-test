@@ -3,7 +3,8 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'Webhook Inspector',
-  description: 'Receba, armazene e inspecione requisições HTTP e webhooks em tempo real.',
+  description:
+    'Receba, armazene e inspecione requisições HTTP e webhooks em tempo real.',
 };
 
 const THEME_INIT_SCRIPT = `

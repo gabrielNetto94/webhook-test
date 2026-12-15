@@ -1,4 +1,5 @@
-export type BodyType = 'empty' | 'json' | 'text' | 'form' | 'multipart' | 'binary';
+export type BodyType =
+  'empty' | 'json' | 'text' | 'form' | 'multipart' | 'binary';
 
 export interface BinRecord {
   id: string;
