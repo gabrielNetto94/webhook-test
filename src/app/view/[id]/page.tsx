@@ -6,5 +6,5 @@ export default async function ViewBinPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  return <WebhookInspector binId={id} />;
+  return <WebhookInspector key={id} binId={id} />;
 }

@@ -1,15 +1,15 @@
 ---
 name: refactor-ui-inspector
 description: >-
-  Guide for evolving UI components and safely decomposing the monolithic
-  WebhookInspector.tsx (~1,041 lines) into cohesive React 19 hooks and
-  subcomponents while preserving PT-BR copy, Tailwind v4 dark-first styling,
-  accessibility, and polling/localStorage resilience.
+  Guide for evolving UI components and maintaining the modular React 19
+  architecture (hooks, ui primitives, and inspector panes) while preserving
+  PT-BR copy, Tailwind v4 Obsidian & Emerald styling, accessibility, and
+  polling/localStorage resilience.
 ---
 
 # Refactor & Evolve UI Inspector
 
-`src/components/WebhookInspector.tsx` currently exceeds 1,000 lines and combines theme management, `localStorage` recent-bin persistence, initial bin loading, incremental polling, filtering, clipboard feedback, header bar, sidebar list, and detail panels. Use this skill whenever refactoring it or adding UI features.
+`src/components/WebhookInspector.tsx` is a thin workbench orchestrator backed by focused hooks (`src/hooks/`), reusable Obsidian & Emerald primitives (`src/components/ui/`), and domain panes (`src/components/inspector/`). Use this skill (alongside `ui-craft-polish`) whenever evolving the UI or adding new inspector capabilities.
 
 ## Recommended Decomposition Map
 

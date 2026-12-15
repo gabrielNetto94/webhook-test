@@ -8,12 +8,13 @@ Webhook Inspector is a real-time HTTP request and webhook capture/inspection app
 
 ## Repository Map
 
-- `src/app/hook/[...slug]/route.ts` — Universal webhook capture endpoint (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`) with CORS, UUID v4 check, 1 MB limit, and header sanitization.
+- `src/pages/api/hook/[...slug].ts` — Universal webhook capture endpoint rewritten from `/hook/:slug*` in `next.config.ts` (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`, `QUERY` via Node.js raw stream with `bodyParser: false`), delegating to `src/lib/hook-capture.ts` with CORS, UUID v4 check, 1 MB limit, and header sanitization.
 - `src/app/api/bins/` — Bin lifecycle and captured-request management routes (`POST /api/bins`, `GET /api/bins/:id`, `GET|DELETE /api/bins/:id/requests`, `DELETE /api/bins/:id/requests/:requestId`).
-- `src/lib/` — Core domain logic: `db.ts` (libSQL/Turso client & CRUD), `payload.ts` (stream limit, body parsing, header sanitization, IP extraction), `curl.ts` (POSIX cURL generator), `validation.ts` (`MAX_PAYLOAD_BYTES`, `HTTP_METHODS`, `isValidUuidV4`), `types.ts`.
-- `src/components/` — Client UI: `WebhookInspector.tsx`, `BodyViewer.tsx`, `JsonHighlight.tsx`, `EmptyState.tsx`.
+- `src/lib/` — Core domain logic: `db.ts` (libSQL/Turso client & CRUD), `hook-capture.ts` (shared `/hook` capture workflow & CORS), `payload.ts` (stream limits, Node header conversion, body parsing, header sanitization, IP extraction), `curl.ts` (POSIX cURL generator), `validation.ts` (`MAX_PAYLOAD_BYTES`, `HTTP_METHODS`, `isValidUuidV4`), `format.ts` (bytes/timestamps/request filtering), `cn.ts`, `types.ts`.
+- `src/hooks/` — Client React 19 hooks: `useBinRequests.ts`, `useVisibilityPolling.ts`, `useRecentBins.ts`, `useTheme.ts`, `useClipboardFeedback.ts`, `useInspectorShortcuts.ts`.
+- `src/components/` — Client UI: `WebhookInspector.tsx` (thin workbench orchestrator), `ui/` (reusable Obsidian & Emerald primitives: `Button`, `MethodBadge`, `SegmentedControl`, `CopyButton`, `KeyValueTable`, `Kbd`), `inspector/` (`InspectorHeader`, `RequestSidebar`, `RequestDetailPanel`, `BinStatusState`), `BodyViewer.tsx`, `JsonHighlight.tsx`, `EmptyState.tsx`.
 - `src/app/` — App shell (`layout.tsx`, `page.tsx`, `view/[id]/page.tsx`, `globals.css`).
-- `tests/` — Vitest test suites using in-memory SQLite (`:memory:`): `hook-capture.test.ts`, `bins-api.test.ts`, `db.test.ts`, `curl.test.ts`.
+- `tests/` — Vitest test suites using in-memory SQLite (`:memory:`): `hook-capture.test.ts`, `bins-api.test.ts`, `db.test.ts`, `curl.test.ts`, `ui-helpers.test.ts`.
 
 ## Required Quality Commands
 
@@ -32,7 +33,8 @@ Always use `pnpm` (Node.js 22+):
 4. **Bounded payload storage**: Never persist raw multipart file binaries (store `MultipartFileMeta` only) or full binary payloads (store `BinaryBodyPayload` metadata + 256-byte hex preview only).
 5. **XSS-safe rendering**: Never use `dangerouslySetInnerHTML` to render captured webhook data. `dangerouslySetInnerHTML` is strictly restricted to the static `THEME_INIT_SCRIPT` in `src/app/layout.tsx`. Keep the recursion depth cap (`depth >= 40`) in `JsonHighlight.tsx`.
 6. **Vercel & Turso serverless resilience**:
-   - Every route handler under `src/app/hook/` and `src/app/api/` must export `dynamic = 'force-dynamic'` and `runtime = 'nodejs'`.
+   - Every App Router route handler under `src/app/api/` must export `dynamic = 'force-dynamic'` and `runtime = 'nodejs'`.
+   - `src/pages/api/hook/[...slug].ts` (rewritten from `/hook/:slug*` in `next.config.ts` to support RFC 10008 `QUERY` alongside standard HTTP verbs) must keep `config = { api: { bodyParser: false } }`.
    - Remote Turso connections must use `@libsql/client/http` with `normalizeTursoUrl()` (`libsql://` → `https://`).
    - Running with `VERCEL=1` without `TURSO_DATABASE_URL` must fail fast with an explicit configuration error.
    - Keep `serverExternalPackages: ['@libsql/client', 'libsql']` in `next.config.ts`.
@@ -61,3 +63,4 @@ Load the relevant skill under `.agents/skills/` before executing specialized pro
 - `resilience-turso-vercel` — Verify dual-mode SQLite/Turso behavior, Vercel serverless readiness, schema idempotency, and client polling resilience.
 - `extend-webhook-feature` — Standardized workflow for adding payload parsers, API endpoints, cURL rules, and isolated `:memory:` tests.
 - `refactor-ui-inspector` — Safe decomposition guide for `WebhookInspector.tsx` and UI additions preserving PT-BR copy, dark-first theme, accessibility, and polling state.
+- `ui-craft-polish` — 4-phase anti-AI-slop design engineering and real-browser polish workflow enforcing the Obsidian & Emerald Workbench DNA, reusable primitives, anti-slop bans, keyboard craft, and worst-case verification.

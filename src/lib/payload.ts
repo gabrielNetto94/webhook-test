@@ -1,3 +1,4 @@
+import type { IncomingMessage } from 'node:http';
 import type {
   BinaryBodyPayload,
   BodyType,
@@ -67,6 +68,153 @@ export async function readRequestBodyWithLimit(
   return combined;
 }
 
+export async function readNodeRequestBodyWithLimit(
+  req: IncomingMessage,
+  maxBytes = MAX_PAYLOAD_BYTES
+): Promise<Uint8Array> {
+  const rawContentLength = req.headers['content-length'];
+  const contentLengthHeader = Array.isArray(rawContentLength)
+    ? rawContentLength[0]
+    : rawContentLength;
+  if (contentLengthHeader !== undefined) {
+    const parsedLength = Number(contentLengthHeader.trim());
+    if (Number.isFinite(parsedLength) && parsedLength > maxBytes) {
+      req.pause();
+      throw new PayloadTooLargeError(maxBytes);
+    }
+  }
+
+  return new Promise<Uint8Array>((resolve, reject) => {
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    let settled = false;
+
+    const cleanup = () => {
+      req.off('data', onData);
+      req.off('end', onEnd);
+      req.off('error', onError);
+      req.off('aborted', onAborted);
+      req.off('close', onClose);
+    };
+
+    const onData = (chunk: Buffer | Uint8Array | string) => {
+      if (settled) return;
+      const bytes =
+        typeof chunk === 'string'
+          ? Buffer.from(chunk)
+          : new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+
+      if (bytes.byteLength === 0) return;
+      totalBytes += bytes.byteLength;
+      if (totalBytes > maxBytes) {
+        settled = true;
+        cleanup();
+        req.pause();
+        reject(new PayloadTooLargeError(maxBytes));
+        return;
+      }
+      chunks.push(bytes);
+    };
+
+    const onEnd = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (totalBytes === 0) {
+        resolve(new Uint8Array(0));
+        return;
+      }
+      const combined = new Uint8Array(totalBytes);
+      let offset = 0;
+      for (const chunk of chunks) {
+        combined.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      resolve(combined);
+    };
+
+    const onError = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(err);
+    };
+
+    const onAborted = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new Error('Request stream aborted'));
+    };
+
+    const onClose = () => {
+      if (settled) return;
+      if (req.readableEnded || req.complete) {
+        onEnd();
+        return;
+      }
+      settled = true;
+      cleanup();
+      reject(new Error('Request stream aborted'));
+    };
+
+    if (req.errored) {
+      reject(req.errored);
+      return;
+    }
+
+    if (req.aborted || (req.destroyed && !req.readableEnded)) {
+      reject(new Error('Request stream aborted'));
+      return;
+    }
+
+    if (req.readableEnded) {
+      onEnd();
+      return;
+    }
+
+    req.on('data', onData);
+    req.on('end', onEnd);
+    req.on('error', onError);
+    req.on('aborted', onAborted);
+    req.on('close', onClose);
+  });
+}
+
+export function nodeHeadersToWebHeaders(
+  req: Pick<IncomingMessage, 'headers' | 'rawHeaders'>
+): Headers {
+  const webHeaders = new Headers();
+
+  if (Array.isArray(req.rawHeaders) && req.rawHeaders.length >= 2) {
+    for (let i = 0; i + 1 < req.rawHeaders.length; i += 2) {
+      const name = req.rawHeaders[i];
+      const value = req.rawHeaders[i + 1];
+      if (!name || name.startsWith(':')) continue;
+      try {
+        webHeaders.append(name, value);
+      } catch {
+        // Ignore malformed header names/values that Fetch Headers rejects
+      }
+    }
+    return webHeaders;
+  }
+
+  for (const [name, rawValue] of Object.entries(req.headers)) {
+    if (!name || name.startsWith(':') || rawValue === undefined) continue;
+    const values = Array.isArray(rawValue) ? rawValue : [rawValue];
+    for (const value of values) {
+      try {
+        webHeaders.append(name, value);
+      } catch {
+        // Ignore malformed header names/values
+      }
+    }
+  }
+
+  return webHeaders;
+}
+
 function tryDecodeUtf8(bytes: Uint8Array): string | null {
   try {
     const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -124,7 +272,7 @@ function buildBinaryPayload(
 export async function parseCapturedBody(
   bytes: Uint8Array,
   contentType: string | null,
-  requestUrl: string
+  _requestUrl?: string
 ): Promise<{ bodyType: BodyType; body: string | null }> {
   if (bytes.byteLength === 0) {
     return { bodyType: 'empty', body: null };
@@ -136,12 +284,10 @@ export async function parseCapturedBody(
     try {
       const bufferCopy = new Uint8Array(bytes.byteLength);
       bufferCopy.set(bytes);
-      const syntheticReq = new Request(requestUrl, {
-        method: 'POST',
+      const syntheticRes = new Response(bufferCopy, {
         headers: { 'content-type': contentType },
-        body: bufferCopy,
       });
-      const formData = await syntheticReq.formData();
+      const formData = await syntheticRes.formData();
       const fields: MultipartField[] = [];
       const files: MultipartFileMeta[] = [];
 

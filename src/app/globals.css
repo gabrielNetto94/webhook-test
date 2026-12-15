@@ -2,11 +2,115 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+@theme inline {
+  --font-sans:
+    var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system,
+    BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono:
+    var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Monaco,
+    Consolas, 'Liberation Mono', monospace;
+}
+
+:root {
+  --surface-canvas: #ffffff;
+  --surface-subtle: #f6faf8;
+  --surface-elevated: #ebf3ef;
+  --surface-hover: #dfece6;
+  --border-hairline: rgba(6, 55, 42, 0.1);
+  --border-strong: rgba(6, 55, 42, 0.18);
+  --text-primary: #091814;
+  --text-secondary: #3f574f;
+  --text-muted: #546d64;
+  --accent: #047857;
+  --accent-hover: #065f46;
+  --accent-foreground: #ffffff;
+  --accent-soft: rgba(4, 120, 87, 0.1);
+  --accent-border: rgba(4, 120, 87, 0.28);
+  --accent-text: #047857;
+  --ring-accent: #059669;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html.dark {
+  --surface-canvas: #0b0f0e;
+  --surface-subtle: #101614;
+  --surface-elevated: #161f1c;
+  --surface-hover: #1e2a26;
+  --border-hairline: rgba(167, 243, 208, 0.09);
+  --border-strong: rgba(167, 243, 208, 0.17);
+  --text-primary: #ecf5f1;
+  --text-secondary: #9fb5ac;
+  --text-muted: #7f988e;
+  --accent: #10b981;
+  --accent-hover: #34d399;
+  --accent-foreground: #042117;
+  --accent-soft: rgba(16, 185, 129, 0.13);
+  --accent-border: rgba(52, 211, 153, 0.28);
+  --accent-text: #34d399;
+  --ring-accent: #34d399;
+}
+
 @layer base {
   html {
     color-scheme: light;
   }
+
   html.dark {
     color-scheme: dark;
+  }
+
+  * {
+    border-color: var(--border-hairline);
+  }
+
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  [role='tab']:not(:disabled),
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [role='button'][aria-disabled='true'],
+  [role='tab']:disabled,
+  select:disabled {
+    cursor: not-allowed;
+  }
+}
+
+/* Subtle workbench scrollbars */
+.workbench-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(127, 152, 142, 0.35) transparent;
+}
+
+.workbench-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.workbench-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.workbench-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(127, 152, 142, 0.3);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+.workbench-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(16, 185, 129, 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

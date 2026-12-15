@@ -20,7 +20,7 @@ Perform a methodical security audit of Webhook Inspector changes or the full cod
    ```
 
 2. **Inspect every modified or relevant surface against [threat-checklist.md](./references/threat-checklist.md)**:
-   - **Capture route** (`src/app/hook/[...slug]/route.ts`): UUID v4 pre-DB gate, CORS + `Cache-Control: no-store` on all responses (including `404`/`413`/`500`/`HEAD`), 1 MB cap before `insertCapturedRequest()`.
+   - **Capture route** (`src/pages/api/hook/[...slug].ts` & `src/lib/hook-capture.ts`): explicit `HTTP_METHODS` allowlist (`405` + `Allow`), UUID v4 pre-DB gate, safe URL/host reconstruction, CORS + `Cache-Control: no-store` on all responses (including `404`/`405`/`413`/`500`/`HEAD`), no ETag `304` mutation, clean HTTP/1.1 + HTTP/2 stream closure on early rejections, and 1 MB cap before `insertCapturedRequest()`.
    - **Payload & headers** (`src/lib/payload.ts`, `src/lib/validation.ts`): `SENSITIVE_PLATFORM_HEADERS`, `x-vercel-internal-*`, `Forwarded` `sig=`/`exp=` scrubbing, chunked stream cancellation on overflow, multipart metadata-only storage, binary 256-byte hex cap, NUL-byte UTF-8 rejection.
    - **API routes** (`src/app/api/bins/**`): UUID v4 validation before DB access, bounded `limit` / strict integer `after`, error message sanitization on `500` responses (flag any raw `error.message` returned to clients).
    - **Database layer** (`src/lib/db.ts`): 100% parameterized SQL queries (`args` array), safe JSON parsing of stored columns, no credential logging.

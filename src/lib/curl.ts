@@ -31,10 +31,13 @@ export function escapeShellSingleQuotes(value: string): string {
 }
 
 export function buildCurlCommand(req: CapturedRequest): string {
+  const safeMethod = /^[A-Z]+$/.test(req.method)
+    ? req.method
+    : escapeShellSingleQuotes(req.method);
   const firstLine =
     req.method === 'HEAD'
       ? `curl -I ${escapeShellSingleQuotes(req.url)}`
-      : `curl -X ${req.method} ${escapeShellSingleQuotes(req.url)}`;
+      : `curl -X ${safeMethod} ${escapeShellSingleQuotes(req.url)}`;
 
   const lines: string[] = [firstLine];
 

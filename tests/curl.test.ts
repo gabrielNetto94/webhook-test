@@ -144,4 +144,36 @@ describe('buildCurlCommand', () => {
 
     expect(singleLine).toContain("--data-binary '<binary payload: 512 bytes>'");
   });
+
+  it('emits -X QUERY with --data-raw for HTTP QUERY requests', () => {
+    const cmd = buildCurlCommand(
+      makeRequest({
+        method: 'QUERY',
+        bodyType: 'json',
+        body: '{"filter":{"status":"active"}}',
+        sizeBytes: 31,
+      })
+    );
+    const lines = cmd.split('\n');
+
+    expect(lines[0]).toBe(
+      "curl -X QUERY 'https://example.com/hook/11111111-1111-4111-8111-111111111111/webhooks/test?tag=a&tag=b' \\"
+    );
+    expect(cmd).toContain(`--data-raw '{"filter":{"status":"active"}}'`);
+  });
+
+  it('safely quotes unexpected non-alphabetic HTTP method values', () => {
+    const cmd = buildCurlCommand(
+      makeRequest({
+        method: "BAD';id;#",
+        bodyType: 'empty',
+        body: null,
+        sizeBytes: 0,
+      })
+    );
+    const firstLine = cmd.split('\n')[0];
+
+    expect(firstLine).toContain(`curl -X 'BAD'\\''`);
+    expect(firstLine).not.toContain("curl -X BAD';id;#");
+  });
 });

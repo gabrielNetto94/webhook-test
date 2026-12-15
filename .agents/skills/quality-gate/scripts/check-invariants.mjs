@@ -148,6 +148,29 @@ function checkRouteHandlers() {
       `${routeFiles.length} routes export force-dynamic + nodejs`
     );
   }
+
+  const hookPagesRoute = path.join(ROOT, 'src/pages/api/hook/[...slug].ts');
+  const nextConfig = fs.readFileSync(path.join(ROOT, 'next.config.ts'), 'utf8');
+  if (!fs.existsSync(hookPagesRoute)) {
+    fail('Hook Pages API route', 'Missing src/pages/api/hook/[...slug].ts');
+  } else {
+    const hookSrc = fs.readFileSync(hookPagesRoute, 'utf8');
+    const hasNoBodyParser = /bodyParser\s*:\s*false/.test(hookSrc);
+    const hasRewrite =
+      nextConfig.includes("'/hook/:slug*'") &&
+      nextConfig.includes("'/api/hook/:slug*'");
+    if (!hasNoBodyParser || !hasRewrite) {
+      fail(
+        'Hook Pages API route',
+        'src/pages/api/hook/[...slug].ts must disable bodyParser and next.config.ts must rewrite /hook/:slug* to /api/hook/:slug*'
+      );
+    } else {
+      pass(
+        'Hook Pages API route',
+        'bodyParser disabled + /hook/:slug* rewrite configured for QUERY support'
+      );
+    }
+  }
 }
 
 // 2. dangerouslySetInnerHTML restricted to src/app/layout.tsx
@@ -236,6 +259,60 @@ function checkCoreInvariants() {
     fail(
       'JSON recursion guard',
       'src/components/JsonHighlight.tsx is missing recursion depth guard'
+    );
+  }
+}
+
+// 3b. UI anti-AI-slop & focus-visible invariants
+function checkUiCraftInvariants() {
+  const uiFiles = [
+    ...walkFiles(
+      path.join(ROOT, 'src/components'),
+      (f) => f.endsWith('.ts') || f.endsWith('.tsx')
+    ),
+    ...walkFiles(
+      path.join(ROOT, 'src/app'),
+      (f) => f.endsWith('.ts') || f.endsWith('.tsx')
+    ),
+  ];
+
+  const pingViolations = [];
+  const focusViolations = [];
+
+  for (const file of uiFiles) {
+    const rel = path.relative(ROOT, file);
+    const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
+    lines.forEach((line, idx) => {
+      if (line.includes('animate-ping')) {
+        pingViolations.push(`${rel}:${idx + 1}`);
+      }
+      if (
+        /\bfocus:outline-none\b/.test(line) &&
+        !line.includes('focus-visible:')
+      ) {
+        focusViolations.push(`${rel}:${idx + 1}`);
+      }
+    });
+  }
+
+  if (pingViolations.length > 0) {
+    fail(
+      'UI anti-slop guard (animate-ping)',
+      `Found pulsing animate-ping at: ${pingViolations.join(', ')}`
+    );
+  } else {
+    pass('UI anti-slop guard (animate-ping)', 'No animate-ping in UI files');
+  }
+
+  if (focusViolations.length > 0) {
+    fail(
+      'UI keyboard focus guard',
+      `Found bare focus:outline-none without focus-visible at: ${focusViolations.join(', ')}`
+    );
+  } else {
+    pass(
+      'UI keyboard focus guard',
+      'No bare focus:outline-none without focus-visible rings'
     );
   }
 }
@@ -424,6 +501,7 @@ function checkGovernanceFiles() {
 checkRouteHandlers();
 checkDangerouslySetInnerHTML();
 checkCoreInvariants();
+checkUiCraftInvariants();
 checkGitHygiene();
 checkGovernanceFiles();
 

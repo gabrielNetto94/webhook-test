@@ -7,7 +7,7 @@ Aplicação web simples e em tempo real para receber, armazenar e inspecionar re
 ## Funcionalidades
 
 - **Endpoints UUID v4 automáticos**: criação instantânea via `POST /api/bins` com histórico de endpoints recentes salvo no `localStorage`.
-- **Captura universal em `/hook/:uuid` e `/hook/:uuid/*`**: suporta `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD` e `OPTIONS`, retornando `200 OK` (`{ ok: true, id, receivedAt }`) com headers CORS permissivos (`*`).
+- **Captura universal em `/hook/:uuid` e `/hook/:uuid/*`**: suporta `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS` e `QUERY`, retornando `200 OK` (`{ ok: true, id, receivedAt }`) com headers CORS permissivos (`*`).
 - **Proteção contra spam e abuso**:
   - UUID inválido ou inexistente retorna `404` sem gravar no banco.
   - Limite rígido de **1 MB** (`1_048_576` bytes) validado antecipadamente via `Content-Length` e também durante a leitura em stream (`chunked`), retornando `413 Payload Too Large`.

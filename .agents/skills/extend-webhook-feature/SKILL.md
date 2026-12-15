@@ -39,11 +39,11 @@ Use this workflow whenever adding or changing domain functionality across `src/l
    - Use fresh `createDbClient(':memory:')` + `setDbClientForTesting(client)` in `beforeEach` and `resetDbClient()` + `client.close()` in `afterEach`.
    - Test happy path, invalid UUID (`404`), missing bin (`404`), bad query params (`400`), and idempotency/repeat calls.
 
-## Workflow C: Modifying `/hook/[...slug]/route.ts`
+## Workflow C: Modifying `/hook` Capture (`src/pages/api/hook/[...slug].ts` & `src/lib/hook-capture.ts`)
 
-1. Keep all 7 HTTP methods (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`) routed through `handleHook()`.
-2. Ensure `respond()` always attaches `CORS_HEADERS` (`Access-Control-Allow-*: *`, `Cache-Control: no-store`) and returns `null` body for `HEAD`.
-3. Keep `sanitizeCapturedHeaders()` on all captured headers and `readRequestBodyWithLimit()` before any body parsing or DB write.
+1. Keep all 8 HTTP methods (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`, `QUERY`) routed through `captureWebhookRequest()` via `src/pages/api/hook/[...slug].ts` (`bodyParser: false`) and the `beforeFiles` rewrite in `next.config.ts`.
+2. Ensure every response attaches `CORS_HEADERS` (`Access-Control-Allow-*: *`, `Cache-Control: no-store`) and returns an empty body for `HEAD`.
+3. Keep `sanitizeCapturedHeaders()` on all captured headers and `readNodeRequestBodyWithLimit()` before any body parsing or DB write.
 4. Extend `tests/hook-capture.test.ts` covering all affected HTTP methods, CORS headers, and error codes.
 
 ## Final Verification

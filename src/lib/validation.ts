@@ -8,6 +8,7 @@ export const HTTP_METHODS = [
   'DELETE',
   'HEAD',
   'OPTIONS',
+  'QUERY',
 ] as const;
 
 const UUID_V4_REGEX =
