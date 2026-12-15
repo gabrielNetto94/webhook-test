@@ -1,9 +1,11 @@
 import { NextResponse } from 'next/server';
-import { deleteAllRequests, getBin, listRequests } from '@/lib/db';
+import { deleteAllRequests, getBin, getBinAndRequests } from '@/lib/db';
 import { isValidUuidV4 } from '@/lib/validation';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
+
+const NO_STORE_HEADERS = { 'Cache-Control': 'no-store' };
 
 export async function GET(
   request: Request,
@@ -14,15 +16,7 @@ export async function GET(
     if (!isValidUuidV4(id)) {
       return NextResponse.json(
         { error: 'Endpoint not found' },
-        { status: 404 }
-      );
-    }
-
-    const bin = await getBin(id);
-    if (!bin) {
-      return NextResponse.json(
-        { error: 'Endpoint not found' },
-        { status: 404 }
+        { status: 404, headers: NO_STORE_HEADERS }
       );
     }
 
@@ -31,15 +25,32 @@ export async function GET(
     const limitParam = url.searchParams.get('limit');
 
     if (afterParam !== null) {
-      const afterSeq = Number(afterParam);
-      if (!Number.isInteger(afterSeq) || afterSeq < 0) {
+      const trimmedAfter = afterParam.trim();
+      const afterSeq = Number(trimmedAfter);
+      if (
+        trimmedAfter === '' ||
+        !Number.isInteger(afterSeq) ||
+        afterSeq < 0 ||
+        !Number.isSafeInteger(afterSeq)
+      ) {
         return NextResponse.json(
           { error: 'Invalid after parameter' },
-          { status: 400 }
+          { status: 400, headers: NO_STORE_HEADERS }
         );
       }
-      const requests = await listRequests(id, { afterSeq });
-      return NextResponse.json({ requests }, { status: 200 });
+
+      const result = await getBinAndRequests(id, { afterSeq });
+      if (!result) {
+        return NextResponse.json(
+          { error: 'Endpoint not found' },
+          { status: 404, headers: NO_STORE_HEADERS }
+        );
+      }
+
+      return NextResponse.json(
+        { requests: result.requests },
+        { status: 200, headers: NO_STORE_HEADERS }
+      );
     }
 
     let limit = 200;
@@ -50,13 +61,24 @@ export async function GET(
       }
     }
 
-    const requests = await listRequests(id, { limit });
-    return NextResponse.json({ requests }, { status: 200 });
+    const result = await getBinAndRequests(id, { limit });
+    if (!result) {
+      return NextResponse.json(
+        { error: 'Endpoint not found' },
+        { status: 404, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    return NextResponse.json(
+      { bin: result.bin, requests: result.requests },
+      { status: 200, headers: NO_STORE_HEADERS }
+    );
   } catch (error) {
     console.error('Failed to list requests:', error);
-    const message =
-      error instanceof Error ? error.message : 'Internal server error';
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json(
+      { error: 'Internal server error' },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
   }
 }
 
@@ -69,7 +91,7 @@ export async function DELETE(
     if (!isValidUuidV4(id)) {
       return NextResponse.json(
         { error: 'Endpoint not found' },
-        { status: 404 }
+        { status: 404, headers: NO_STORE_HEADERS }
       );
     }
 
@@ -77,16 +99,20 @@ export async function DELETE(
     if (!bin) {
       return NextResponse.json(
         { error: 'Endpoint not found' },
-        { status: 404 }
+        { status: 404, headers: NO_STORE_HEADERS }
       );
     }
 
     const deleted = await deleteAllRequests(id);
-    return NextResponse.json({ ok: true, deleted }, { status: 200 });
+    return NextResponse.json(
+      { ok: true, deleted },
+      { status: 200, headers: NO_STORE_HEADERS }
+    );
   } catch (error) {
     console.error('Failed to clear requests:', error);
-    const message =
-      error instanceof Error ? error.message : 'Internal server error';
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json(
+      { error: 'Internal server error' },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
   }
 }

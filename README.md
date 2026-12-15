@@ -17,7 +17,7 @@ Aplicação web simples e em tempo real para receber, armazenar e inspecionar re
   - `application/x-www-form-urlencoded` (tabela com suporte a chaves repetidas)
   - `multipart/form-data` (campos de texto + metadados dos arquivos sem armazenar binários gigantes)
   - Payloads binários (metadados + preview hexadecimal dos primeiros 256 bytes)
-- **Tempo real compatível com Vercel**: polling incremental (`?after=<seq>`) a cada 2 segundos, pausando automaticamente quando a aba fica em segundo plano (`visibilitychange`) e retomando ao voltar, além de toggle **Ao vivo / Pausado** e botão **Atualizar agora**.
+- **Tempo real otimizado para cota da Vercel**: polling incremental (`?after=<seq>`) adaptativo (`2s → 5s → 10s → 20s → 30s` em ociosidade, retornando imediatamente para `2s` ao receber requisições), pausa automática por inatividade após 10 minutos (`Em espera`), pausa imediata em segundo plano (`visibilitychange`) e modo offline, backoff exponencial em erros, sincronização multi-aba via Web Locks + `BroadcastChannel` (apenas 1 aba faz polling por endpoint), consultas em lote único no Turso (`db.batch()`), além de toggle **Ao vivo / Pausado** (`P`) e atualização manual (`R`).
 - **Ferramentas de inspeção**: busca textual, filtro por método HTTP, **Copiar como cURL** (escape seguro e remoção de headers internos/hop-by-hop), **Enviar teste**, exclusão individual, limpeza do histórico e alternância de tema escuro/claro.
 
 ---
@@ -31,7 +31,7 @@ Aplicação web simples e em tempo real para receber, armazenar e inspecionar re
 
 ## Executando localmente (sem configuração externa)
 
-Quando `TURSO_DATABASE_URL` não está definida, a aplicação cria automaticamente a pasta `data/` e utiliza um banco SQLite local em `data/local.db`, inicializando as tabelas de forma idempotente.
+Quando `TURSO_DATABASE_URL` não está definida, a aplicação cria automaticamente a pasta `data/` e utiliza um banco SQLite local em `data/local.db` (ou o caminho definido na variável opcional `LOCAL_SQLITE_PATH`), ativando modo `WAL` e inicializando as tabelas de forma idempotente.
 
 1. Instale as dependências:
 
@@ -55,8 +55,12 @@ Quando `TURSO_DATABASE_URL` não está definida, a aplicação cria automaticame
 - `pnpm format:check` — Verifica se todos os arquivos seguem a formatação do Prettier.
 - `pnpm typecheck` — Executa a checagem de tipos TypeScript (`tsc --noEmit`).
 - `pnpm test` — Executa a suíte de testes automatizados com Vitest (usando SQLite `:memory:`).
+- `pnpm test:e2e` — Executa os testes E2E no Chromium com Playwright contra um servidor isolado (`data/e2e-3100.db` na porta `3100`, sem tocar no Turso ou `data/local.db`; na primeira execução, instale o navegador com `pnpm exec playwright install chromium`).
+- `pnpm test:e2e:ui` — Abre o modo interativo (UI Mode) do Playwright.
+- `pnpm test:e2e:headed` — Executa o Playwright com janela visível do Chromium.
 - `pnpm check` — Executa a checagem rápida unificada (`lint`, `format:check`, `typecheck` e `test`).
 - `pnpm verify` — Executa a validação completa de release (`check` + `build`).
+- `pnpm verify:all` — Executa `verify` seguido da suíte E2E (`E2E_SKIP_BUILD=1 pnpm test:e2e`).
 - `pnpm build` — Gera a build de produção.
 - `pnpm start` — Sobe a build de produção localmente.
 

@@ -131,15 +131,18 @@ describe('Bins & Requests API routes', () => {
       receivedAt: '2026-01-01T00:00:03.000Z',
     });
 
-    // Initial load: descending seq
+    // Initial load: descending seq + bin metadata in a single request
     const initialRes = await listBinRequests(
       new Request(`http://localhost/api/bins/${bin.id}/requests?limit=200`),
       { params: Promise.resolve({ id: bin.id }) }
     );
     expect(initialRes.status).toBe(200);
+    expect(initialRes.headers.get('cache-control')).toBe('no-store');
     const initialBody = (await initialRes.json()) as {
+      bin: { id: string; createdAt: string };
       requests: Array<{ id: string; seq: number }>;
     };
+    expect(initialBody.bin).toEqual(bin);
     expect(initialBody.requests.map((r) => r.id)).toEqual([
       'req-c',
       'req-b',
@@ -157,9 +160,12 @@ describe('Bins & Requests API routes', () => {
       { params: Promise.resolve({ id: bin.id }) }
     );
     expect(pollRes.status).toBe(200);
+    expect(pollRes.headers.get('cache-control')).toBe('no-store');
     const pollBody = (await pollRes.json()) as {
+      bin?: unknown;
       requests: Array<{ id: string; seq: number }>;
     };
+    expect(pollBody.bin).toBeUndefined();
     expect(pollBody.requests.map((r) => r.id)).toEqual(['req-b', 'req-c']);
     expect(pollBody.requests[0].seq).toBe(r2.seq);
     expect(pollBody.requests[1].seq).toBe(r3.seq);
@@ -174,12 +180,37 @@ describe('Bins & Requests API routes', () => {
     expect(emptyPollRes.status).toBe(200);
     expect((await emptyPollRes.json()).requests).toEqual([]);
 
-    // Invalid after parameter -> 400
-    const badAfterRes = await listBinRequests(
-      new Request(`http://localhost/api/bins/${bin.id}/requests?after=-1`),
-      { params: Promise.resolve({ id: bin.id }) }
+    // Invalid after parameters -> 400
+    for (const invalidAfter of [
+      '-1',
+      '',
+      '   ',
+      'abc',
+      '1.5',
+      '9007199254740992',
+    ]) {
+      const badAfterRes = await listBinRequests(
+        new Request(
+          `http://localhost/api/bins/${bin.id}/requests?after=${encodeURIComponent(invalidAfter)}`
+        ),
+        { params: Promise.resolve({ id: bin.id }) }
+      );
+      expect(badAfterRes.status).toBe(400);
+    }
+
+    // Missing bin on requests endpoint -> 404
+    const missingUuid = '99999999-9999-4999-8999-999999999999';
+    const missingInitialRes = await listBinRequests(
+      new Request(`http://localhost/api/bins/${missingUuid}/requests`),
+      { params: Promise.resolve({ id: missingUuid }) }
     );
-    expect(badAfterRes.status).toBe(400);
+    expect(missingInitialRes.status).toBe(404);
+
+    const missingAfterRes = await listBinRequests(
+      new Request(`http://localhost/api/bins/${missingUuid}/requests?after=0`),
+      { params: Promise.resolve({ id: missingUuid }) }
+    );
+    expect(missingAfterRes.status).toBe(404);
   });
 
   it('supports individual request deletion and clearing all requests', async () => {
@@ -254,5 +285,53 @@ describe('Bins & Requests API routes', () => {
       { params: Promise.resolve({ id: bin.id }) }
     );
     expect((await listRes.json()).requests).toEqual([]);
+  });
+
+  it('sanitizes 500 error responses across all /api/bins routes when DB fails', async () => {
+    const bin = await createTestBin();
+    client.close();
+
+    const postBinRes = await createBinPost();
+    expect(postBinRes.status).toBe(500);
+    expect(postBinRes.headers.get('cache-control')).toBe('no-store');
+    expect(await postBinRes.json()).toEqual({ error: 'Internal server error' });
+
+    const getBinRes = await getBinById(
+      new Request(`http://localhost/api/bins/${bin.id}`),
+      { params: Promise.resolve({ id: bin.id }) }
+    );
+    expect(getBinRes.status).toBe(500);
+    expect(getBinRes.headers.get('cache-control')).toBe('no-store');
+    expect(await getBinRes.json()).toEqual({ error: 'Internal server error' });
+
+    const getRes = await listBinRequests(
+      new Request(`http://localhost/api/bins/${bin.id}/requests?after=0`),
+      { params: Promise.resolve({ id: bin.id }) }
+    );
+    expect(getRes.status).toBe(500);
+    expect(getRes.headers.get('cache-control')).toBe('no-store');
+    expect(await getRes.json()).toEqual({ error: 'Internal server error' });
+
+    const delRes = await clearBinRequests(
+      new Request(`http://localhost/api/bins/${bin.id}/requests`, {
+        method: 'DELETE',
+      }),
+      { params: Promise.resolve({ id: bin.id }) }
+    );
+    expect(delRes.status).toBe(500);
+    expect(delRes.headers.get('cache-control')).toBe('no-store');
+    expect(await delRes.json()).toEqual({ error: 'Internal server error' });
+
+    const delSingleRes = await deleteRequestById(
+      new Request(`http://localhost/api/bins/${bin.id}/requests/req-1`, {
+        method: 'DELETE',
+      }),
+      { params: Promise.resolve({ id: bin.id, requestId: 'req-1' }) }
+    );
+    expect(delSingleRes.status).toBe(500);
+    expect(delSingleRes.headers.get('cache-control')).toBe('no-store');
+    expect(await delSingleRes.json()).toEqual({
+      error: 'Internal server error',
+    });
   });
 });

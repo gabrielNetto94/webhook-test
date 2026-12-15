@@ -97,6 +97,9 @@ export function EmptyState({
         <span className="inline-flex items-center gap-1.5">
           <Kbd>P</Kbd> Pausar / Retomar
         </span>
+        <span className="inline-flex items-center gap-1.5">
+          <Kbd>R</Kbd> Atualizar
+        </span>
       </div>
     </div>
   );

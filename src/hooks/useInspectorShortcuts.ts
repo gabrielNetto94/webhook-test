@@ -9,6 +9,7 @@ interface UseInspectorShortcutsOptions {
   onFocusSearch: () => void;
   onCopyCurl: () => void;
   onToggleLive: () => void;
+  onRefreshNow: () => void;
   onEscape: () => void;
 }
 
@@ -30,6 +31,7 @@ export function useInspectorShortcuts({
   onFocusSearch,
   onCopyCurl,
   onToggleLive,
+  onRefreshNow,
   onEscape,
 }: UseInspectorShortcutsOptions): void {
   const handlersRef = useRef({
@@ -38,6 +40,7 @@ export function useInspectorShortcuts({
     onFocusSearch,
     onCopyCurl,
     onToggleLive,
+    onRefreshNow,
     onEscape,
   });
 
@@ -48,6 +51,7 @@ export function useInspectorShortcuts({
       onFocusSearch,
       onCopyCurl,
       onToggleLive,
+      onRefreshNow,
       onEscape,
     };
   }, [
@@ -56,6 +60,7 @@ export function useInspectorShortcuts({
     onFocusSearch,
     onCopyCurl,
     onToggleLive,
+    onRefreshNow,
     onEscape,
   ]);
 
@@ -97,6 +102,10 @@ export function useInspectorShortcuts({
         case 'p':
           event.preventDefault();
           handlersRef.current.onToggleLive();
+          break;
+        case 'r':
+          event.preventDefault();
+          handlersRef.current.onRefreshNow();
           break;
         default:
           break;

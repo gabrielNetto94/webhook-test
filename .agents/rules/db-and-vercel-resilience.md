@@ -12,7 +12,7 @@ description: Database resilience, libSQL/Turso HTTP compatibility, schema idempo
    - Explicit `urlOverride` (used for `:memory:` in Vitest).
    - Remote `TURSO_DATABASE_URL` using `createClient` from `@libsql/client/http` and `normalizeTursoUrl()` converting `libsql://` (case-insensitive) to `https://`.
    - Explicit fail-fast error when `process.env.VERCEL === '1'` without `TURSO_DATABASE_URL`.
-   - Local development fallback creating `data/` and opening `file:${path.join(dataDir, 'local.db')}`.
+   - Local development fallback creating the parent directory and opening `file:${path.resolve(LOCAL_SQLITE_PATH)}` when `LOCAL_SQLITE_PATH` is set (rejecting `:memory:`/`file:` values) or `file:${path.join(process.cwd(), 'data', 'local.db')}`, with `PRAGMA busy_timeout = 5000` and `PRAGMA journal_mode = WAL` configured strictly for local file-backed clients.
 2. Keep `serverExternalPackages: ['@libsql/client', 'libsql']` in `next.config.ts` so Next.js does not break native/libSQL bundling.
 3. Preserve `setDbClientForTesting()` and `resetDbClient()` for deterministic test isolation.
 

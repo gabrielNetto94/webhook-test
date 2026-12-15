@@ -11,8 +11,12 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
+    "test:e2e:headed": "playwright test --headed",
     "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test",
-    "verify": "pnpm check && pnpm build"
+    "verify": "pnpm check && pnpm build",
+    "verify:all": "pnpm verify && E2E_SKIP_BUILD=1 pnpm test:e2e"
   },
   "dependencies": {
     "@libsql/client": "^0.15.15",
@@ -23,6 +27,7 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.7",
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/postcss": "^4.1.8",
     "@types/node": "^22.15.29",
     "@types/react": "^19.1.6",

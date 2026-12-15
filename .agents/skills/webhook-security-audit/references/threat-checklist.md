@@ -56,8 +56,7 @@
 - **Files**: `src/lib/hook-capture.ts`, `src/app/api/bins/**/route.ts`.
 - **Check**:
   - `500` catch blocks must log details server-side via `console.error(...)` and should NOT return raw `error.message` (which may expose Turso URLs, SQLite file paths, or driver internals) to external HTTP callers.
-  - `src/lib/hook-capture.ts` returns sanitized `{ error: 'Internal server error' }` on `500`.
-  - **Known baseline observation**: Existing `src/app/api/bins/**/route.ts` handlers currently return `error instanceof Error ? error.message : 'Internal server error'` on `500`. Flag this as `HIGH` during full audits and enforce generic messages on all new or refactored handlers.
+  - `src/lib/hook-capture.ts` and all `src/app/api/bins/**/route.ts` handlers MUST return sanitized `{ error: 'Internal server error' }` with `Cache-Control: no-store` on `500` (covered by `tests/hook-capture.test.ts` and `tests/bins-api.test.ts`).
 
 ## 8. Cross-Bin Caching & CORS Contract
 

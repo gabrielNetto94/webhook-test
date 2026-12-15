@@ -5,6 +5,7 @@ import type { BinStatus } from '@/hooks/useBinRequests';
 import type { RecentBinItem } from '@/hooks/useRecentBins';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
+import { formatPollIntervalLabel, type PollingStatus } from '@/lib/polling';
 
 interface InspectorHeaderProps {
   binId: string;
@@ -12,7 +13,9 @@ interface InspectorHeaderProps {
   recentBins: RecentBinItem[];
   theme: 'dark' | 'light';
   isLive: boolean;
-  pollDegraded: boolean;
+  pollingStatus: PollingStatus;
+  currentDelayMs: number;
+  isLeader: boolean;
   isRefreshing: boolean;
   creatingBin: boolean;
   onSelectBin: (id: string) => void;
@@ -28,7 +31,9 @@ export function InspectorHeader({
   recentBins,
   theme,
   isLive,
-  pollDegraded,
+  pollingStatus,
+  currentDelayMs,
+  isLeader,
   isRefreshing,
   creatingBin,
   onSelectBin,
@@ -37,17 +42,45 @@ export function InspectorHeader({
   onRefreshNow,
   onToggleTheme,
 }: InspectorHeaderProps) {
-  const statusDotClass = !isLive
-    ? 'bg-amber-500'
-    : pollDegraded
-      ? 'bg-amber-500'
-      : 'bg-emerald-500';
+  const intervalLabel = formatPollIntervalLabel(currentDelayMs);
 
-  const statusLabel = !isLive
-    ? 'Pausado'
-    : pollDegraded
-      ? 'Reconectando'
-      : 'Ao vivo';
+  const statusDotClass =
+    pollingStatus === 'live'
+      ? 'bg-emerald-500'
+      : pollingStatus === 'idle'
+        ? 'bg-[var(--text-muted)]'
+        : 'bg-amber-500';
+
+  const statusLabel =
+    pollingStatus === 'live'
+      ? 'Ao vivo'
+      : pollingStatus === 'idle'
+        ? 'Em espera'
+        : pollingStatus === 'offline'
+          ? 'Offline'
+          : pollingStatus === 'degraded'
+            ? 'Reconectando'
+            : 'Pausado';
+
+  const showCadence =
+    isLeader && (pollingStatus === 'live' || pollingStatus === 'degraded');
+
+  const statusTitle =
+    pollingStatus === 'live'
+      ? binStatus !== 'ready'
+        ? 'Carregando endpoint...'
+        : isLeader
+          ? `Atualização adaptativa (${intervalLabel}, até 30s ocioso). Pressione P para pausar.`
+          : 'Sincronizado por outra aba ativa deste endpoint. Pressione P para pausar.'
+      : pollingStatus === 'idle'
+        ? 'Pausado automaticamente por inatividade para economizar requisições. Clique ou pressione P para retomar.'
+        : pollingStatus === 'offline'
+          ? 'Sem conexão com a internet. A atualização retomará ao reconectar. Pressione P para pausar.'
+          : pollingStatus === 'degraded'
+            ? isLeader
+              ? `Falha temporária de conexão — nova tentativa em ${intervalLabel}. Pressione P para pausar.`
+              : 'Falha temporária recente; sincronização coordenada por outra aba ativa. Pressione P para pausar.'
+            : 'Retomar atualização automática (P)';
 
   return (
     <header className="sticky top-0 z-20 border-b border-[var(--border-hairline)] bg-[var(--surface-canvas)]/95 backdrop-blur-sm">
@@ -110,24 +143,25 @@ export function InspectorHeader({
           <Button
             variant="secondary"
             size="sm"
+            data-polling-toggle="true"
             onClick={onToggleLive}
-            aria-pressed={isLive}
+            aria-pressed={isLive && pollingStatus !== 'idle'}
             className={cn(
-              isLive &&
-                !pollDegraded &&
+              pollingStatus === 'live' &&
                 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] enabled:hover:bg-emerald-600/15 dark:enabled:hover:bg-emerald-500/20'
             )}
-            title={
-              isLive
-                ? 'Pausar atualização automática (P)'
-                : 'Retomar atualização automática (P)'
-            }
+            title={statusTitle}
           >
             <span
               aria-hidden="true"
               className={cn('h-1.5 w-1.5 rounded-full', statusDotClass)}
             />
             <span>{statusLabel}</span>
+            {showCadence && (
+              <span className="font-mono text-[11px] tabular-nums opacity-75">
+                · {intervalLabel}
+              </span>
+            )}
           </Button>
 
           <Button
@@ -136,7 +170,7 @@ export function InspectorHeader({
             onClick={onRefreshNow}
             disabled={isRefreshing || binStatus !== 'ready'}
             aria-label="Atualizar agora"
-            title="Atualizar agora"
+            title="Atualizar agora (R)"
           >
             <RefreshCw
               className={cn('h-3.5 w-3.5', isRefreshing && 'animate-spin')}

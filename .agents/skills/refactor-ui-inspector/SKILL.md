@@ -18,8 +18,9 @@ Extract incrementally (one cohesive slice per PR/task, never big-bang rewrites):
 1. **Custom Hooks (`src/hooks/` or `src/components/inspector/`)**:
    - `useTheme()` — Syncs `document.documentElement.classList.contains('dark')` and `webhook_theme` in `localStorage` safely inside `try/catch`.
    - `useRecentBins()` — Reads/updates `webhook_recent_bins` and `webhook_last_bin` (capped at 20 entries, defensive JSON parsing).
-   - `useBinRequests(binId)` — Owns `binStatus`, `binError`, `requests`, `fetchInitial` (add `AbortController` to cancel stale loads on rapid `binId` switches), `pollNewRequests` (`?after=<seq>`, `pollInFlightRef` mutex, `id` deduplication), `handleDeleteSingle`, `handleClearAll`, and `handleSendTest`.
-   - `useVisibilityPolling(enabled, onPoll, intervalMs)` — Manages `setInterval` and `document.addEventListener('visibilitychange', ...)` cleanly.
+   - `useBinRequests(binId)` — Owns `binStatus`, `binError`, `requests`, single-request `fetchInitial` with `AbortController`, `pollNewRequests` (`?after=<seq>`, `pollInFlightRef` mutex, `id` deduplication, returning `PollOutcome`), `deleteSingleRequest`, `clearAllRequests`, `sendTestRequest`, and cross-tab sync merge helpers.
+   - `useAdaptivePolling(...)` — Manages adaptive `setTimeout` backoff (`2s → 30s`), 10-minute idle auto-sleep, offline/error exponential backoff, visibility/focus wakeups, and `navigator.locks` multi-tab leader election.
+   - `useBinBroadcastSync(...)` — Syncs newly polled requests, deletions, clears, and wakeups across sibling tabs via `BroadcastChannel`.
    - `useClipboardFeedback(durationMs = 1800)` — Wraps `navigator.clipboard.writeText()` in `try/catch` and cleans up its `setTimeout` on unmount.
 
 2. **Presentational Components (`src/components/inspector/`)**:
@@ -35,7 +36,7 @@ Before finishing any UI change or refactor, verify:
 - [ ] **PT-BR copy**: Every visible label, placeholder, button, empty state, and error message remains in Portuguese (PT-BR).
 - [ ] **Tailwind v4 dark & light parity**: All classes support both dark (default) and light themes using `dark:*` variants matching `globals.css` (`@custom-variant dark`).
 - [ ] **No XSS regression**: Zero `dangerouslySetInnerHTML` in components; `JsonHighlight` depth guard intact.
-- [ ] **Polling behavior intact**: Incremental `?after=<seq>`, `cache: 'no-store'`, pauses on `document.hidden`, resumes immediately on tab return, deduplicates by `id`, never overlaps in-flight polls.
+- [ ] **Polling behavior intact**: Incremental `?after=<seq>`, `cache: 'no-store'`, adaptive backoff (`2s → 30s`), idle auto-sleep, offline/error backoff, pauses on `document.hidden`, multi-tab Web Locks + `BroadcastChannel` sync, deduplicates by `id`, never overlaps in-flight polls.
 - [ ] **Accessibility**: Every `<button>` declares `type="button"`, icon-only buttons and `<select>` declare `aria-label`, live toggle preserves `aria-pressed`, async buttons disable while pending.
 - [ ] **Selection fallback**: Deleting the currently selected request falls back cleanly to the next available item (`next[0]?.id ?? null`), and clearing all resets selection and closes confirmation state.
 

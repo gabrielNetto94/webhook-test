@@ -2,23 +2,24 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useAdaptivePolling } from '@/hooks/useAdaptivePolling';
+import { useBinBroadcastSync } from '@/hooks/useBinBroadcastSync';
 import { useBinRequests } from '@/hooks/useBinRequests';
 import { useClipboardFeedback } from '@/hooks/useClipboardFeedback';
 import { useInspectorShortcuts } from '@/hooks/useInspectorShortcuts';
 import { useRecentBins, type RecentBinItem } from '@/hooks/useRecentBins';
 import { useTheme } from '@/hooks/useTheme';
-import { useVisibilityPolling } from '@/hooks/useVisibilityPolling';
 import { cn } from '@/lib/cn';
 import { buildCurlCommand } from '@/lib/curl';
 import { filterCapturedRequests } from '@/lib/format';
+import { shouldResetBackoffAfterManualPoll } from '@/lib/polling';
+import type { CapturedRequest } from '@/lib/types';
 import { EmptyState } from './EmptyState';
 import { BinStatusState } from './inspector/BinStatusState';
 import { InspectorHeader } from './inspector/InspectorHeader';
 import { RequestDetailPanel } from './inspector/RequestDetailPanel';
 import { RequestSidebar } from './inspector/RequestSidebar';
 import { SegmentedControl } from './ui/SegmentedControl';
-
-const POLL_INTERVAL_MS = 2000;
 
 export function WebhookInspector({ binId }: { binId: string }) {
   const router = useRouter();
@@ -36,6 +37,24 @@ export function WebhookInspector({ binId }: { binId: string }) {
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const { copied: curlCopied, copy: copyCurlText } = useClipboardFeedback();
+
+  const broadcastActionsRef = useRef<{
+    added: (requests: CapturedRequest[], maxSeq: number) => void;
+    deleted: (requestId: string) => void;
+    cleared: () => void;
+    wake: () => void;
+  } | null>(null);
+
+  const pollingActionsRef = useRef<{
+    recordExternalSync: (options?: { resetBackoff?: boolean }) => void;
+    handleRemoteWake: () => void;
+  } | null>(null);
+
+  const isLiveRef = useRef(isLive);
+
+  useEffect(() => {
+    isLiveRef.current = isLive;
+  }, [isLive]);
 
   useEffect(() => {
     setOrigin(window.location.origin);
@@ -57,17 +76,97 @@ export function WebhookInspector({ binId }: { binId: string }) {
     sendTestRequest,
     deleteSingleRequest,
     clearAllRequests,
+    applyRemoteAdded,
+    applyRemoteDeleted,
+    applyRemoteCleared,
+    clearPollDegraded,
   } = useBinRequests({
     binId,
     onBinLoaded: recordBin,
     onBinNotFound: refreshRecentBins,
+    onInitialSync: () => pollingActionsRef.current?.recordExternalSync(),
+    onRequestsAdded: (incoming, maxSeq) =>
+      broadcastActionsRef.current?.added(incoming, maxSeq),
+    onRequestDeleted: (requestId) =>
+      broadcastActionsRef.current?.deleted(requestId),
+    onRequestsCleared: () => broadcastActionsRef.current?.cleared(),
   });
 
-  useVisibilityPolling(
-    binStatus === 'ready' && isLive,
-    pollNewRequests,
-    POLL_INTERVAL_MS
+  const handleRefreshNow = useCallback(async () => {
+    const outcome = await pollNewRequests();
+    if (shouldResetBackoffAfterManualPoll(outcome)) {
+      pollingActionsRef.current?.recordExternalSync({ resetBackoff: true });
+    }
+  }, [pollNewRequests]);
+
+  const handleNetworkOnline = useCallback(() => {
+    clearPollDegraded();
+    if (isLiveRef.current) {
+      void handleRefreshNow();
+    }
+  }, [clearPollDegraded, handleRefreshNow]);
+
+  const {
+    pollingStatus,
+    currentDelayMs,
+    isLeader,
+    isIdle,
+    wakeAndPoll,
+    handleRemoteWake,
+    recordExternalSync,
+  } = useAdaptivePolling({
+    binId,
+    enabled: binStatus === 'ready' && isLive,
+    isLive,
+    pollDegraded,
+    onPoll: pollNewRequests,
+    onRequestRemoteWake: () => broadcastActionsRef.current?.wake(),
+    onNetworkOnline: handleNetworkOnline,
+  });
+
+  useEffect(() => {
+    pollingActionsRef.current = { recordExternalSync, handleRemoteWake };
+  }, [recordExternalSync, handleRemoteWake]);
+
+  const handleRemoteAdded = useCallback(
+    (incoming: CapturedRequest[], maxSeq: number) => {
+      if (!isLiveRef.current) return;
+      applyRemoteAdded(incoming, maxSeq);
+      pollingActionsRef.current?.recordExternalSync({ resetBackoff: true });
+    },
+    [applyRemoteAdded]
   );
+
+  const handleRemotePollWake = useCallback(() => {
+    pollingActionsRef.current?.handleRemoteWake();
+  }, []);
+
+  const {
+    broadcastRequestsAdded,
+    broadcastRequestDeleted,
+    broadcastRequestsCleared,
+    broadcastPollWake,
+  } = useBinBroadcastSync({
+    binId,
+    onRequestsAdded: handleRemoteAdded,
+    onRequestDeleted: applyRemoteDeleted,
+    onRequestsCleared: applyRemoteCleared,
+    onPollWake: handleRemotePollWake,
+  });
+
+  useEffect(() => {
+    broadcastActionsRef.current = {
+      added: broadcastRequestsAdded,
+      deleted: broadcastRequestDeleted,
+      cleared: broadcastRequestsCleared,
+      wake: broadcastPollWake,
+    };
+  }, [
+    broadcastRequestsAdded,
+    broadcastRequestDeleted,
+    broadcastRequestsCleared,
+    broadcastPollWake,
+  ]);
 
   const hookUrl = origin ? `${origin}/hook/${binId}` : `/hook/${binId}`;
 
@@ -87,6 +186,26 @@ export function WebhookInspector({ binId }: { binId: string }) {
     if (!selectedRequest) return;
     void copyCurlText(buildCurlCommand(selectedRequest));
   }, [selectedRequest, copyCurlText]);
+
+  const handleToggleLive = useCallback(() => {
+    if (isLive && isIdle) {
+      wakeAndPoll({ forcePoll: true });
+      return;
+    }
+    if (!isLive) {
+      setIsLive(true);
+      void handleRefreshNow();
+      return;
+    }
+    setIsLive(false);
+  }, [isLive, isIdle, wakeAndPoll, handleRefreshNow]);
+
+  const handleSendTest = useCallback(async () => {
+    const ok = await sendTestRequest();
+    if (ok) {
+      recordExternalSync({ resetBackoff: true });
+    }
+  }, [sendTestRequest, recordExternalSync]);
 
   const handleSelectStep = useCallback(
     (delta: 1 | -1) => {
@@ -118,7 +237,8 @@ export function WebhookInspector({ binId }: { binId: string }) {
       searchInputRef.current?.focus();
     },
     onCopyCurl: handleCopyCurl,
-    onToggleLive: () => setIsLive((prev) => !prev),
+    onToggleLive: handleToggleLive,
+    onRefreshNow: () => void handleRefreshNow(),
     onEscape: () => {
       if (confirmClear) {
         setConfirmClear(false);
@@ -192,13 +312,15 @@ export function WebhookInspector({ binId }: { binId: string }) {
         recentBins={recentBins}
         theme={theme}
         isLive={isLive}
-        pollDegraded={pollDegraded}
+        pollingStatus={pollingStatus}
+        currentDelayMs={currentDelayMs}
+        isLeader={isLeader}
         isRefreshing={isRefreshing}
         creatingBin={creatingBin}
         onSelectBin={(id) => router.push(`/view/${id}`)}
         onCreateNewBin={() => void handleCreateNewBin()}
-        onToggleLive={() => setIsLive((prev) => !prev)}
-        onRefreshNow={() => void pollNewRequests()}
+        onToggleLive={handleToggleLive}
+        onRefreshNow={() => void handleRefreshNow()}
         onToggleTheme={toggleTheme}
       />
 
@@ -266,9 +388,7 @@ export function WebhookInspector({ binId }: { binId: string }) {
           ) : !selectedRequest ? (
             <EmptyState
               hookUrl={hookUrl}
-              onSendTest={async () => {
-                await sendTestRequest();
-              }}
+              onSendTest={handleSendTest}
               sendingTest={sendingTest}
             />
           ) : (

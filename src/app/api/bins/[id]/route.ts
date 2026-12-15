@@ -5,6 +5,8 @@ import { isValidUuidV4 } from '@/lib/validation';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
+const NO_STORE_HEADERS = { 'Cache-Control': 'no-store' };
+
 export async function GET(
   _request: Request,
   context: { params: Promise<{ id: string }> }
@@ -14,7 +16,7 @@ export async function GET(
     if (!isValidUuidV4(id)) {
       return NextResponse.json(
         { error: 'Endpoint not found' },
-        { status: 404 }
+        { status: 404, headers: NO_STORE_HEADERS }
       );
     }
 
@@ -22,15 +24,16 @@ export async function GET(
     if (!bin) {
       return NextResponse.json(
         { error: 'Endpoint not found' },
-        { status: 404 }
+        { status: 404, headers: NO_STORE_HEADERS }
       );
     }
 
-    return NextResponse.json(bin, { status: 200 });
+    return NextResponse.json(bin, { status: 200, headers: NO_STORE_HEADERS });
   } catch (error) {
     console.error('Failed to fetch bin:', error);
-    const message =
-      error instanceof Error ? error.message : 'Internal server error';
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json(
+      { error: 'Internal server error' },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
   }
 }

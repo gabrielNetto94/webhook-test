@@ -9,6 +9,7 @@ const globalForDb = globalThis as unknown as {
 };
 
 const schemaPromises = new WeakMap<Client, Promise<void>>();
+const localFileClients = new WeakSet<Client>();
 
 export function normalizeTursoUrl(rawUrl: string): string {
   return rawUrl.trim().replace(/^libsql:\/\//i, 'https://');
@@ -16,7 +17,11 @@ export function normalizeTursoUrl(rawUrl: string): string {
 
 export function createDbClient(urlOverride?: string): Client {
   if (urlOverride) {
-    return createClient({ url: urlOverride });
+    const client = createClient({ url: urlOverride });
+    if (/^file:/i.test(urlOverride) && !/^file::memory:/i.test(urlOverride)) {
+      localFileClients.add(client);
+    }
+    return client;
   }
 
   const tursoUrl = process.env.TURSO_DATABASE_URL?.trim();
@@ -34,11 +39,25 @@ export function createDbClient(urlOverride?: string): Client {
     );
   }
 
-  const dataDir = path.join(process.cwd(), 'data');
-  fs.mkdirSync(dataDir, { recursive: true });
-  return createClient({
-    url: `file:${path.join(dataDir, 'local.db')}`,
+  const localSqlitePath = process.env.LOCAL_SQLITE_PATH?.trim();
+  if (
+    localSqlitePath &&
+    (localSqlitePath === ':memory:' || /^file:/i.test(localSqlitePath))
+  ) {
+    throw new Error(
+      'Invalid LOCAL_SQLITE_PATH: provide a filesystem path (use createDbClient(":memory:") for in-memory testing).'
+    );
+  }
+
+  const dbPath = localSqlitePath
+    ? path.resolve(localSqlitePath)
+    : path.join(process.cwd(), 'data', 'local.db');
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  const client = createClient({
+    url: `file:${dbPath}`,
   });
+  localFileClients.add(client);
+  return client;
 }
 
 export function setDbClientForTesting(client: Client): void {
@@ -53,35 +72,45 @@ export async function ensureSchema(client: Client): Promise<void> {
   let promise = schemaPromises.get(client);
   if (!promise) {
     promise = (async () => {
-      await client.execute(`
-        CREATE TABLE IF NOT EXISTS bins (
-          id TEXT PRIMARY KEY,
-          created_at TEXT NOT NULL
-        )
-      `);
-      await client.execute(`
-        CREATE TABLE IF NOT EXISTS requests (
-          seq INTEGER PRIMARY KEY AUTOINCREMENT,
-          id TEXT NOT NULL UNIQUE,
-          bin_id TEXT NOT NULL,
-          method TEXT NOT NULL,
-          subpath TEXT NOT NULL,
-          url TEXT NOT NULL,
-          query_params TEXT NOT NULL,
-          headers TEXT NOT NULL,
-          content_type TEXT,
-          body_type TEXT NOT NULL,
-          body TEXT,
-          size_bytes INTEGER NOT NULL,
-          ip TEXT,
-          user_agent TEXT,
-          received_at TEXT NOT NULL,
-          FOREIGN KEY (bin_id) REFERENCES bins(id) ON DELETE CASCADE
-        )
-      `);
-      await client.execute(`
-        CREATE INDEX IF NOT EXISTS idx_requests_bin_seq ON requests (bin_id, seq DESC)
-      `);
+      if (localFileClients.has(client)) {
+        // Set busy_timeout before WAL so concurrent local processes wait cleanly.
+        await client.execute('PRAGMA busy_timeout = 5000');
+        await client.execute('PRAGMA journal_mode = WAL');
+      }
+      await client.batch(
+        [
+          `
+            CREATE TABLE IF NOT EXISTS bins (
+              id TEXT PRIMARY KEY,
+              created_at TEXT NOT NULL
+            )
+          `,
+          `
+            CREATE TABLE IF NOT EXISTS requests (
+              seq INTEGER PRIMARY KEY AUTOINCREMENT,
+              id TEXT NOT NULL UNIQUE,
+              bin_id TEXT NOT NULL,
+              method TEXT NOT NULL,
+              subpath TEXT NOT NULL,
+              url TEXT NOT NULL,
+              query_params TEXT NOT NULL,
+              headers TEXT NOT NULL,
+              content_type TEXT,
+              body_type TEXT NOT NULL,
+              body TEXT,
+              size_bytes INTEGER NOT NULL,
+              ip TEXT,
+              user_agent TEXT,
+              received_at TEXT NOT NULL,
+              FOREIGN KEY (bin_id) REFERENCES bins(id) ON DELETE CASCADE
+            )
+          `,
+          `
+            CREATE INDEX IF NOT EXISTS idx_requests_bin_seq ON requests (bin_id, seq DESC)
+          `,
+        ],
+        'write'
+      );
     })().catch((err) => {
       schemaPromises.delete(client);
       throw err;
@@ -209,14 +238,12 @@ export async function insertCapturedRequest(
   };
 }
 
-export async function listRequests(
+function buildListRequestsStmt(
   binId: string,
   options?: { limit?: number; afterSeq?: number }
-): Promise<CapturedRequest[]> {
-  const db = await getDb();
-
+): { sql: string; args: Array<string | number> } {
   if (options?.afterSeq !== undefined) {
-    const res = await db.execute({
+    return {
       sql: `
         SELECT seq, id, bin_id, method, subpath, url, query_params, headers,
                content_type, body_type, body, size_bytes, ip, user_agent, received_at
@@ -226,14 +253,11 @@ export async function listRequests(
         LIMIT 200
       `,
       args: [binId, options.afterSeq],
-    });
-    return res.rows.map((r) =>
-      mapRowToCapturedRequest(r as Record<string, unknown>)
-    );
+    };
   }
 
   const limit = Math.min(200, Math.max(1, options?.limit ?? 200));
-  const res = await db.execute({
+  return {
     sql: `
       SELECT seq, id, bin_id, method, subpath, url, query_params, headers,
              content_type, body_type, body, size_bytes, ip, user_agent, received_at
@@ -243,10 +267,45 @@ export async function listRequests(
       LIMIT ?
     `,
     args: [binId, limit],
-  });
+  };
+}
+
+export async function listRequests(
+  binId: string,
+  options?: { limit?: number; afterSeq?: number }
+): Promise<CapturedRequest[]> {
+  const db = await getDb();
+  const res = await db.execute(buildListRequestsStmt(binId, options));
   return res.rows.map((r) =>
     mapRowToCapturedRequest(r as Record<string, unknown>)
   );
+}
+
+export async function getBinAndRequests(
+  binId: string,
+  options?: { limit?: number; afterSeq?: number }
+): Promise<{ bin: BinRecord; requests: CapturedRequest[] } | null> {
+  const db = await getDb();
+
+  const binStmt = {
+    sql: 'SELECT id, created_at FROM bins WHERE id = ? LIMIT 1',
+    args: [binId],
+  };
+  const reqStmt = buildListRequestsStmt(binId, options);
+
+  const [binRes, reqRes] = await db.batch([binStmt, reqStmt], 'read');
+  const binRow = binRes.rows[0];
+  if (!binRow) return null;
+
+  return {
+    bin: {
+      id: String(binRow.id),
+      createdAt: String(binRow.created_at),
+    },
+    requests: reqRes.rows.map((r) =>
+      mapRowToCapturedRequest(r as Record<string, unknown>)
+    ),
+  };
 }
 
 export async function deleteAllRequests(binId: string): Promise<number> {

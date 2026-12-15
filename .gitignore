@@ -10,6 +10,11 @@ next-env.d.ts
 # Local SQLite database
 data/
 
+# Playwright artifacts
+playwright-report/
+test-results/
+blob-report/
+
 # Environment variables
 .env
 .env*.local

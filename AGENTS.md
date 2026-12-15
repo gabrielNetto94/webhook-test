@@ -10,11 +10,12 @@ Webhook Inspector is a real-time HTTP request and webhook capture/inspection app
 
 - `src/pages/api/hook/[...slug].ts` — Universal webhook capture endpoint rewritten from `/hook/:slug*` in `next.config.ts` (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`, `QUERY` via Node.js raw stream with `bodyParser: false`), delegating to `src/lib/hook-capture.ts` with CORS, UUID v4 check, 1 MB limit, and header sanitization.
 - `src/app/api/bins/` — Bin lifecycle and captured-request management routes (`POST /api/bins`, `GET /api/bins/:id`, `GET|DELETE /api/bins/:id/requests`, `DELETE /api/bins/:id/requests/:requestId`).
-- `src/lib/` — Core domain logic: `db.ts` (libSQL/Turso client & CRUD), `hook-capture.ts` (shared `/hook` capture workflow & CORS), `payload.ts` (stream limits, Node header conversion, body parsing, header sanitization, IP extraction), `curl.ts` (POSIX cURL generator), `validation.ts` (`MAX_PAYLOAD_BYTES`, `HTTP_METHODS`, `isValidUuidV4`), `format.ts` (bytes/timestamps/request filtering), `cn.ts`, `types.ts`.
-- `src/hooks/` — Client React 19 hooks: `useBinRequests.ts`, `useVisibilityPolling.ts`, `useRecentBins.ts`, `useTheme.ts`, `useClipboardFeedback.ts`, `useInspectorShortcuts.ts`.
+- `src/lib/` — Core domain logic: `db.ts` (libSQL/Turso client, `db.batch()` single-roundtrip reads & CRUD), `hook-capture.ts` (shared `/hook` capture workflow & CORS), `payload.ts` (stream limits, Node header conversion, body parsing, header sanitization, IP extraction), `polling.ts` (adaptive backoff tiers, idle auto-sleep, error backoff, `BroadcastChannel` sync validation), `curl.ts` (POSIX cURL generator), `validation.ts` (`MAX_PAYLOAD_BYTES`, `HTTP_METHODS`, `isValidUuidV4`), `format.ts` (bytes/timestamps/request filtering), `cn.ts`, `types.ts`.
+- `src/hooks/` — Client React 19 hooks: `useBinRequests.ts`, `useAdaptivePolling.ts` (adaptive `2s → 30s` backoff, idle auto-sleep, offline/error backoff, Web Locks leader election), `useBinBroadcastSync.ts` (multi-tab `BroadcastChannel` sync), `useRecentBins.ts`, `useTheme.ts`, `useClipboardFeedback.ts`, `useInspectorShortcuts.ts`.
 - `src/components/` — Client UI: `WebhookInspector.tsx` (thin workbench orchestrator), `ui/` (reusable Obsidian & Emerald primitives: `Button`, `MethodBadge`, `SegmentedControl`, `CopyButton`, `KeyValueTable`, `Kbd`), `inspector/` (`InspectorHeader`, `RequestSidebar`, `RequestDetailPanel`, `BinStatusState`), `BodyViewer.tsx`, `JsonHighlight.tsx`, `EmptyState.tsx`.
 - `src/app/` — App shell (`layout.tsx`, `page.tsx`, `view/[id]/page.tsx`, `globals.css`).
-- `tests/` — Vitest test suites using in-memory SQLite (`:memory:`): `hook-capture.test.ts`, `bins-api.test.ts`, `db.test.ts`, `curl.test.ts`, `ui-helpers.test.ts`.
+- `tests/` — Vitest test suites using in-memory SQLite (`:memory:`): `hook-capture.test.ts`, `bins-api.test.ts`, `db.test.ts`, `polling.test.ts`, `curl.test.ts`, `ui-helpers.test.ts`.
+- `e2e/` — Playwright Chromium E2E suite (`webhook-capture.spec.ts`, `inspector-interactions.spec.ts`, `adaptive-polling.spec.ts`, `multi-tab-sync.spec.ts`) running against an isolated `data/e2e-<port>.db` server (`e2e/start-server.mjs`, `playwright.config.ts`).
 
 ## Required Quality Commands
 
@@ -22,6 +23,8 @@ Always use `pnpm` (Node.js 22+):
 
 - `pnpm check` — Fast quality gate (`lint`, `format:check`, `typecheck`, `test`). Run after every meaningful change.
 - `pnpm verify` — Full release/PR gate (`pnpm check` + `pnpm build`). Run before finalizing features, refactors, or runtime changes.
+- `pnpm test:e2e` — Run Playwright E2E suite in headless Chromium against an isolated local SQLite server (`data/e2e-3100.db` on port `3100`).
+- `pnpm verify:all` — Full quality gate (`pnpm verify` + `pnpm test:e2e`).
 - `pnpm format` — Apply Prettier formatting across the repository.
 - `node .agents/skills/quality-gate/scripts/check-invariants.mjs` — Deterministic static check for critical security, runtime, and `.agents/` invariants.
 
